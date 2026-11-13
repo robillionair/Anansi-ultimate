@@ -345,7 +345,7 @@ test('settings exposes the AI setup entry and its saved-state summary', () => {
       localAiModel: 'qwen2.5:7b',
     },
   };
-  const html = renderToStaticMarkup(<Settings client={{} as any} workspace={workspace} busy={false} onSave={() => {}} />);
+  const html = renderToStaticMarkup(<Settings client={{} as any} workspace={workspace} busy={false} mode="normal" onNavigate={() => {}} onModeChange={() => {}} onSave={() => {}} />);
   assert.match(html, /AI setup/);
   assert.match(html, /Change AI setup/);
   assert.match(html, /Local AI saved/);
@@ -355,6 +355,6 @@ test('settings exposes the AI setup entry and its saved-state summary', () => {
     ...workspace,
     settings: { intent: 'explore', reducedMotion: false, onboardingComplete: true, localAiEndpoint: null, localAiModel: null },
   };
-  const unsavedHtml = renderToStaticMarkup(<Settings client={{} as any} workspace={unsaved} busy={false} onSave={() => {}} />);
+  const unsavedHtml = renderToStaticMarkup(<Settings client={{} as any} workspace={unsaved} busy={false} mode="normal" onNavigate={() => {}} onModeChange={() => {}} onSave={() => {}} />);
   assert.match(unsavedHtml, /No local AI setup saved/);
 });

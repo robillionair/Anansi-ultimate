@@ -378,7 +378,13 @@ export function McpView({
 }) {
   return (
     <section className="card" aria-labelledby="mcp-title">
-      <h2 id="mcp-title">MCP servers</h2>
+      <h2 id="mcp-title">App connections</h2>
+      <p>
+        App connections let ANANSI talk to other programs on this computer
+        that speak the MCP protocol — for example, to read data from a tool
+        you already use. Only servers you register here are contacted, and
+        only on this computer.
+      </p>
       <p>
         A tool runs only after you approve that exact call: open a tool, fill its parameters,
         review them in the authorization dialog, and click Authorize and Call Tool. Nothing is

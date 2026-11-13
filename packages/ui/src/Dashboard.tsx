@@ -174,7 +174,7 @@ export function DashboardView({
   data: DashboardData;
   larpOn: boolean;
   onNavigate: (view: View) => void;
-  onOpenProject: (projectId: string, section: 'walk' | 'collider') => void;
+  onOpenProject: (projectId: string, section: 'walk' | 'collider' | 'ideas' | 'swarm' | 'forge') => void;
   onToggleLarp: () => void;
   onManageWorkspace: () => void;
 }) {
@@ -299,7 +299,7 @@ export function Dashboard({
   client: Client;
   workspace: WorkspaceDetails;
   onNavigate: (view: View) => void;
-  onOpenProject: (projectId: string, section: 'walk' | 'collider') => void;
+  onOpenProject: (projectId: string, section: 'walk' | 'collider' | 'ideas' | 'swarm' | 'forge') => void;
   onManageWorkspace: () => void;
 }) {
   const [data, setData] = useState<DashboardData | null>(null);

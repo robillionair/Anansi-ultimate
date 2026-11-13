@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { IntentChoice, Onboarding, PrivacyReview, intents } from '../src/Onboarding';
-import { Navigation, plannedGroups } from '../src/Navigation';
+import { Navigation, listedIn, modeHome, plannedGroups } from '../src/Navigation';
 import { Settings } from '../src/Settings';
 import { Projects, IdeaSetView, EvaluationView } from '../src/Projects';
 import { Tasks } from '../src/Tasks';
@@ -118,27 +118,55 @@ test('all five intents have labeled native radio controls and one checked choice
 });
 
 test('navigation has a small active set, complete grouped unavailable tools and no ghost recording action', () => {
-  const html = renderToStaticMarkup(<Navigation view="dashboard" hasWorkspace={false} onNavigate={() => {}} />);
+  const html = renderToStaticMarkup(<Navigation view="dashboard" hasWorkspace={false} mode="advanced" onNavigate={() => {}} />);
   assert.ok(html.includes('aria-label="Main navigation"'));
   assert.ok(html.includes('aria-current="page"'));
   assert.match(html, /aria-current="page"[^>]*>Dashboard<\/button>/);
   assert.doesNotMatch(html, />Workspace<\/button>/);
   assert.ok(html.includes('disabled=""'));
-  assert.equal((html.match(/<button/g) || []).length, 18);
+  assert.equal((html.match(/<button/g) || []).length, 17);
   assert.ok(!plannedGroups.some(group=>group.items.includes('Search')));
   assert.ok(!plannedGroups.some(group=>group.items.includes('MCP')));
   assert.ok(!plannedGroups.some(group=>group.items.includes('Product Forge')));
-  assert.match(html,/disabled=""[^>]*>Ideas &amp; Product Forge<\/button>/);
-  assert.doesNotMatch(renderToStaticMarkup(<Navigation view="projects" hasWorkspace={true} onNavigate={()=>{}}/>),/disabled=""[^>]*>Ideas &amp; Product Forge<\/button>/);
+  assert.doesNotMatch(html, /Ideas &amp; Product Forge/);
   assert.ok(!plannedGroups.some(group=>group.items.includes('Local Models')));
   assert.ok(!plannedGroups.some(group=>group.items.includes('Ask ANANSI')));
-  assert.match(renderToStaticMarkup(<Navigation view="search" hasWorkspace={true} onNavigate={()=>{}}/>),/aria-current="page"[^>]*>Search<\/button>/);
-  assert.match(renderToStaticMarkup(<Navigation view="models" hasWorkspace={true} onNavigate={()=>{}}/>),/aria-current="page"[^>]*>Local Models<\/button>/);
-  assert.match(renderToStaticMarkup(<Navigation view="ask" hasWorkspace={true} onNavigate={()=>{}}/>),/aria-current="page"[^>]*>Ask ANANSI<\/button>/);
-  assert.match(renderToStaticMarkup(<Navigation view="providers" hasWorkspace={true} onNavigate={()=>{}}/>),/aria-current="page"[^>]*>AI Providers<\/button>/);
+  assert.match(renderToStaticMarkup(<Navigation view="search" hasWorkspace={true} mode="advanced" onNavigate={()=>{}}/>),/aria-current="page"[^>]*>Search<\/button>/);
+  assert.match(renderToStaticMarkup(<Navigation view="models" hasWorkspace={true} mode="advanced" onNavigate={()=>{}}/>),/aria-current="page"[^>]*>Local Models<\/button>/);
+  assert.match(renderToStaticMarkup(<Navigation view="ask" hasWorkspace={true} mode="advanced" onNavigate={()=>{}}/>),/aria-current="page"[^>]*>Ask ANANSI<\/button>/);
+  assert.match(renderToStaticMarkup(<Navigation view="providers" hasWorkspace={true} mode="advanced" onNavigate={()=>{}}/>),/aria-current="page"[^>]*>AI Providers<\/button>/);
+  assert.match(renderToStaticMarkup(<Navigation view="mcp" hasWorkspace={true} mode="advanced" onNavigate={()=>{}}/>),/aria-current="page"[^>]*>App connections \(MCP\)<\/button>/);
   for (const group of plannedGroups) for (const item of group.items) assert.ok(html.includes(item));
   assert.ok(html.includes('not available yet'));
   assert.ok(html.includes('separate consent'));
+});
+
+test('normal navigation lists exactly Chat, My knowledge, Create, Projects, Settings in order', () => {
+  const html = renderToStaticMarkup(<Navigation view="chat" hasWorkspace={true} mode="normal" onNavigate={() => {}} />);
+  assert.equal((html.match(/<button/g) || []).length, 5);
+  const order = ['>Chat</button>', '>My knowledge</button>', '>Create</button>', '>Projects</button>', '>Settings</button>'];
+  let last = -1;
+  for (const label of order) {
+    const at = html.indexOf(label);
+    assert.ok(at > last, label);
+    last = at;
+  }
+  assert.match(html, /aria-current="page"[^>]*>Chat<\/button>/);
+  assert.doesNotMatch(html, /Ask ANANSI|App connections|Dashboard|Local Models/);
+});
+
+test('advanced navigation lists Projects once and mode helpers agree with the lists', () => {
+  const html = renderToStaticMarkup(<Navigation view="projects" hasWorkspace={true} mode="advanced" onNavigate={() => {}} />);
+  assert.equal((html.match(/>Projects<\/button>/g) || []).length, 1);
+  assert.equal(modeHome('normal'), 'chat');
+  assert.equal(modeHome('advanced'), 'dashboard');
+  assert.equal(listedIn('normal', 'chat'), true);
+  assert.equal(listedIn('normal', 'ask'), false);
+  assert.equal(listedIn('normal', 'projects'), true);
+  assert.equal(listedIn('advanced', 'ask'), true);
+  assert.equal(listedIn('advanced', 'chat'), false);
+  assert.equal(listedIn('advanced', 'connection'), true);
+  assert.equal(listedIn('normal', 'connection'), false);
 });
 
 test('onboarding explains actual privacy limits and cannot bypass review using its disabled action', () => {
@@ -159,11 +187,14 @@ test('onboarding explains actual privacy limits and cannot bypass review using i
 });
 
 test('settings exposes saved intent and meaningful motion action with privacy disclosure', () => {
-  const html = renderToStaticMarkup(<Settings client={{} as any} workspace={workspace} busy={false} onSave={() => {}} />);
+  const html = renderToStaticMarkup(<Settings client={{} as any} workspace={workspace} busy={false} mode="normal" onNavigate={() => {}} onModeChange={() => {}} onSave={() => {}} />);
   assert.ok(html.includes('Turn reduced motion off'));
   assert.ok(html.includes('Save starting point'));
   assert.ok(html.includes('Review privacy limits'));
   assert.ok(html.includes('Synthetic'));
+  assert.ok(html.includes('Switch to detailed view'));
+  assert.ok(html.includes('Manage workspace'));
+  assert.ok(html.includes('Connection &amp; pairing'));
 });
 
 test('projects view renders heading, creation form and accessible list', () => {

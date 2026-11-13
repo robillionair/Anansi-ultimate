@@ -20,6 +20,7 @@ import { SwarmtankPanel } from './Swarmtank';
 import { SomniaPanel } from './Somnia';
 import { PipelineNavigator } from './PipelineNavigator.tsx';
 import { GuidedWalk } from './GuidedWalk.tsx';
+import type { CreateSection } from './Create';
 import { LaunchStudio } from './LaunchStudio.tsx';
 import { OpportunityRunController } from './opportunityRun';
 import {
@@ -49,7 +50,7 @@ const blank = (): MemoryDraft => ({
   sourceReferences: [],
 });
 
-export function Projects({ client, workspaceId, onNavigateToAsk, focusProjectId, focusSection, onFocusConsumed }: { client: Client; workspaceId: string; onNavigateToAsk?: () => void; focusProjectId?: string; focusSection?: 'walk' | 'collider'; onFocusConsumed?: () => void }) {
+export function Projects({ client, workspaceId, onNavigateToAsk, focusProjectId, focusSection, onFocusConsumed }: { client: Client; workspaceId: string; onNavigateToAsk?: () => void; focusProjectId?: string; focusSection?: 'walk' | 'collider' | CreateSection; onFocusConsumed?: () => void }) {
   const [projects, setProjects] = useState<MemoryMetadata[]>([]);
   const [current, setCurrent] = useState<MemoryDetails | null>(null);
   const [tasks, setTasks] = useState<MemoryMetadata[]>([]);
@@ -197,7 +198,7 @@ export function Projects({ client, workspaceId, onNavigateToAsk, focusProjectId,
   // Dashboard jump target (Slice 1): open the requested project on
   // mount, then scroll its walk or collider section into view once it
   // is current. Absent props preserve today's behavior exactly.
-  const [focusRequest, setFocusRequest] = useState<{ projectId: string; section: 'walk' | 'collider' } | null>(
+  const [focusRequest, setFocusRequest] = useState<{ projectId: string; section: 'walk' | 'collider' | CreateSection } | null>(
     focusProjectId ? { projectId: focusProjectId, section: focusSection ?? 'walk' } : null,
   );
   useEffect(() => {
@@ -206,7 +207,7 @@ export function Projects({ client, workspaceId, onNavigateToAsk, focusProjectId,
   }, [focusRequest]);
   useEffect(() => {
     if (!focusRequest || !current || current.memory.id !== focusRequest.projectId) return;
-    const headingId = focusRequest.section === 'walk' ? 'project-walk-heading' : 'project-collider-heading';
+    const headingId = { walk: 'project-walk-heading', collider: 'project-collider-heading', ideas: 'project-ideas-heading', swarm: 'project-swarmtank-heading', forge: 'project-artifacts-heading' }[focusRequest.section];
     document.getElementById(headingId)?.scrollIntoView();
     setFocusRequest(null);
     onFocusConsumed?.();
@@ -1368,8 +1369,6 @@ function ConceptCard({ concept, index, compareHint }: { concept: IdeaConcept; in
       <div>
         <button type="button" className="secondary" onClick={() => setExpanded(v => !v)}>{expanded ? 'Close' : 'Explore'}</button>{' '}
         <button type="button" className="secondary" disabled title={compareHint}>Compare</button>{' '}
-        <button type="button" className="secondary" disabled title="The Lexi-Collider arrives in M8.">Send to Collider</button>{' '}
-        <button type="button" className="secondary" disabled title="Product projects arrive with the Build milestone (M9).">Start Building</button>
       </div>
     </article>
   );
