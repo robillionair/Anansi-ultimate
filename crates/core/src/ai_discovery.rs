@@ -478,7 +478,7 @@ pub(crate) fn parse_loopback_url(endpoint: &str) -> Option<(String, u16, String)
     Some((host.to_string(), port, path.to_string()))
 }
 
-fn probe_http_loopback(
+pub(crate) fn probe_http_loopback(
     host: &str,
     port: u16,
     path: &str,
@@ -690,6 +690,33 @@ impl Core {
                     )
                 })?;
                 serde_json::to_value(self.control_ask(operation, request)?)
+                    .map_err(|_| crate::storage::unavailable())
+            }
+            "mini-status" => {
+                let request = serde_json::from_value(value).map_err(|_| {
+                    CommandError::new(
+                        ErrorCode::InvalidRequest,
+                        "Use a supported Mini status request.",
+                    )
+                })?;
+                serde_json::to_value(self.mini_status(request)?)
+                    .map_err(|_| crate::storage::unavailable())
+            }
+            "mini-start" => {
+                let request = serde_json::from_value(value).map_err(|_| {
+                    CommandError::new(ErrorCode::InvalidRequest, "Use a supported Mini request.")
+                })?;
+                serde_json::to_value(self.start_mini(request)?)
+                    .map_err(|_| crate::storage::unavailable())
+            }
+            "mini-poll" | "mini-cancel" | "mini-forget" => {
+                let request = serde_json::from_value(value).map_err(|_| {
+                    CommandError::new(
+                        ErrorCode::InvalidRequest,
+                        "Use a supported Mini run request.",
+                    )
+                })?;
+                serde_json::to_value(self.control_mini(operation, request)?)
                     .map_err(|_| crate::storage::unavailable())
             }
             "discovery" => {

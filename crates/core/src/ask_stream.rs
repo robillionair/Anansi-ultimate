@@ -24,7 +24,7 @@ pub(crate) struct Control {
     pub socket: Mutex<Option<TcpStream>>,
 }
 impl Control {
-    fn cancel(&self) {
+    pub(crate) fn cancel(&self) {
         self.cancelled.store(true, Ordering::SeqCst);
         if let Ok(socket) = self.socket.lock()
             && let Some(socket) = socket.as_ref()

@@ -117,11 +117,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         "ANANSI local API on 127.0.0.1:{port}. Pairing file: {}",
         session.file.display()
     );
-    axum::serve(listener, router(state))
+    axum::serve(listener, router(state.clone()))
         .with_graceful_shutdown(async {
             let _ = tokio::signal::ctrl_c().await;
         })
         .await?;
+    state.core.stop_mini_engine();
     drop(session);
     Ok(())
 }

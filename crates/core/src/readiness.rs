@@ -61,6 +61,8 @@ impl CommandError {
 #[derive(Clone)]
 pub struct Core {
     pub(crate) ask_runs: crate::ask_stream::Runs,
+    pub(crate) mini_runs: crate::mini::MiniRuns,
+    pub(crate) mini_engine: crate::mini::MiniEngineShared,
     started: Instant,
     workspace_storage: Result<crate::storage::Storage, CommandError>,
 }
@@ -68,6 +70,8 @@ impl Default for Core {
     fn default() -> Self {
         Self {
             ask_runs: Default::default(),
+            mini_runs: Default::default(),
+            mini_engine: Default::default(),
             started: Instant::now(),
             workspace_storage: Err(crate::storage::unavailable()),
         }
@@ -77,6 +81,8 @@ impl Core {
     pub fn with_storage_root(root: std::path::PathBuf) -> Self {
         Self {
             ask_runs: Default::default(),
+            mini_runs: Default::default(),
+            mini_engine: Default::default(),
             started: Instant::now(),
             workspace_storage: crate::storage::Storage::new(root),
         }

@@ -223,7 +223,7 @@ fn parse_loopback_url(endpoint: &str) -> Option<(String, u16, String)> {
     Some((host.to_string(), port, path.to_string()))
 }
 
-fn http_post_loopback(
+pub(crate) fn http_post_loopback(
     host: &str,
     port: u16,
     path: &str,

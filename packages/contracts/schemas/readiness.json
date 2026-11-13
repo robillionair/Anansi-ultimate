@@ -14122,6 +14122,281 @@
     "title": "MemoryWriteRequest",
     "type": "object"
   },
+  "MiniResponse": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "answer": {
+        "type": "string"
+      },
+      "contractVersion": {
+        "format": "uint8",
+        "maximum": 255,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "helpPackVersion": {
+        "format": "uint8",
+        "maximum": 255,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "model": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "contractVersion",
+      "answer",
+      "model",
+      "helpPackVersion"
+    ],
+    "title": "MiniResponse",
+    "type": "object"
+  },
+  "MiniRunRequest": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "contractVersion": {
+        "format": "uint8",
+        "maximum": 255,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "contractVersion",
+      "id"
+    ],
+    "title": "MiniRunRequest",
+    "type": "object"
+  },
+  "MiniRunResponse": {
+    "$defs": {
+      "CommandError": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "$ref": "#/$defs/ErrorCode"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "type": "object"
+      },
+      "ErrorCode": {
+        "enum": [
+          "INVALID_REQUEST",
+          "UNSUPPORTED_CONTRACT",
+          "UNAUTHORIZED",
+          "FORBIDDEN",
+          "NOT_FOUND",
+          "INVALID_WORKSPACE",
+          "WORKSPACE_EXISTS",
+          "WORKSPACE_NOT_FOUND",
+          "STORAGE_UNAVAILABLE",
+          "UNSUPPORTED_SCHEMA",
+          "CORRUPT_STORAGE",
+          "INVALID_MEMORY",
+          "INVALID_SEARCH",
+          "MEMORY_NOT_FOUND",
+          "REVISION_CONFLICT",
+          "CONTENT_INTEGRITY",
+          "VAULT_UNAVAILABLE"
+        ],
+        "type": "string"
+      },
+      "MiniResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "answer": {
+            "type": "string"
+          },
+          "contractVersion": {
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "helpPackVersion": {
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "model": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "contractVersion",
+          "answer",
+          "model",
+          "helpPackVersion"
+        ],
+        "type": "object"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "contractVersion": {
+        "format": "uint8",
+        "maximum": 255,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "error": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/CommandError"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "id": {
+        "type": "string"
+      },
+      "partialAnswer": {
+        "type": "string"
+      },
+      "response": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/MiniResponse"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "state": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "contractVersion",
+      "id",
+      "state",
+      "partialAnswer"
+    ],
+    "title": "MiniRunResponse",
+    "type": "object"
+  },
+  "MiniStartRequest": {
+    "$defs": {
+      "ConversationTurn": {
+        "additionalProperties": false,
+        "properties": {
+          "answer": {
+            "type": "string"
+          },
+          "question": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "question",
+          "answer"
+        ],
+        "type": "object"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "contractVersion": {
+        "format": "uint8",
+        "maximum": 255,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "conversationContext": {
+        "default": [],
+        "items": {
+          "$ref": "#/$defs/ConversationTurn"
+        },
+        "type": "array"
+      },
+      "prompt": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "contractVersion",
+      "prompt"
+    ],
+    "title": "MiniStartRequest",
+    "type": "object"
+  },
+  "MiniStatusRequest": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "contractVersion": {
+        "format": "uint8",
+        "maximum": 255,
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "contractVersion"
+    ],
+    "title": "MiniStatusRequest",
+    "type": "object"
+  },
+  "MiniStatusResponse": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "contractVersion": {
+        "format": "uint8",
+        "maximum": 255,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "helpPackVersion": {
+        "format": "uint8",
+        "maximum": 255,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "model": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "reason": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "state": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "contractVersion",
+      "state",
+      "helpPackVersion"
+    ],
+    "title": "MiniStatusResponse",
+    "type": "object"
+  },
   "ModelRecommendation": {
     "$defs": {
       "FitLevel": {

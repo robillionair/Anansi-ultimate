@@ -27,6 +27,7 @@ pub mod lifecycle;
 pub mod mcp;
 pub mod mcp_server;
 pub mod memory;
+pub mod mini;
 pub mod opportunities;
 pub mod pdf;
 pub mod pipeline;

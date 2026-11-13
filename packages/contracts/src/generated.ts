@@ -3737,6 +3737,54 @@ export interface LifecycleChange {
   state: MemoryState;
   successorId?: string | null;
 }
+export interface MiniResponse {
+  answer: string;
+  contractVersion: number;
+  helpPackVersion: number;
+  model: string;
+}
+export interface MiniRunRequest {
+  contractVersion: number;
+  id: string;
+}
+
+export interface MiniRunResponse {
+  contractVersion: number;
+  error?: CommandError | null;
+  id: string;
+  partialAnswer: string;
+  response?: MiniResponse | null;
+  state: string;
+}
+export interface CommandError {
+  code: ErrorCode;
+  message: string;
+}
+export interface MiniResponse {
+  answer: string;
+  contractVersion: number;
+  helpPackVersion: number;
+  model: string;
+}
+export interface MiniStartRequest {
+  contractVersion: number;
+  conversationContext?: ConversationTurn[];
+  prompt: string;
+}
+export interface ConversationTurn {
+  answer: string;
+  question: string;
+}
+export interface MiniStatusRequest {
+  contractVersion: number;
+}
+export interface MiniStatusResponse {
+  contractVersion: number;
+  helpPackVersion: number;
+  model?: string | null;
+  reason?: string | null;
+  state: string;
+}
 
 export interface ModelRecommendation {
   description: string;
