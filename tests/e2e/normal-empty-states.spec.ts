@@ -105,6 +105,7 @@ test('normal empty states: no AI, mode switching, narrow window, keyboard, reduc
     await pairAndOpen(plain.id);
     await expect(page.getByRole('heading', { level: 1, name: 'Chat' })).toBeVisible();
     await expect(page.locator('html[data-reduced-motion="true"]')).toHaveCount(1);
+    await page.getByRole('radio', { name: 'My knowledge', exact: true }).check();
     await expect(page.getByText('Chat needs a local AI model to answer from your knowledge.')).toBeVisible();
     await expect(page.getByText('qwen2.5')).toHaveCount(0);
     await expect(page.getByLabel('Your message')).toBeDisabled();
@@ -169,6 +170,7 @@ test('normal empty states: no AI, mode switching, narrow window, keyboard, reduc
     });
     await pairAndOpen(keyed.id);
     await expect(page.getByRole('heading', { level: 1, name: 'Chat' })).toBeVisible();
+    await page.getByRole('radio', { name: 'My knowledge', exact: true }).check();
     await expect(page.getByText('Using fake-chat:test — on this computer')).toBeVisible();
     const composer = page.getByLabel('Your message');
     await composer.focus();

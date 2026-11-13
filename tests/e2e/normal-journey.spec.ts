@@ -179,6 +179,11 @@ test('normal journey: choose AI, grounded chat, knowledge, create, restart', asy
     await expect(nav.getByRole('button', { name: 'Ask ANANSI' })).toHaveCount(0);
     await expect(nav.getByRole('button', { name: 'Dashboard' })).toHaveCount(0);
     await expect(nav.getByRole('button', { name: 'Ideas & Product Forge' })).toHaveCount(0);
+    // Chat defaults to ANANSI help; the knowledge assertions below
+    // switch to My knowledge mode first.
+    await expect(page.getByRole('radio', { name: 'ANANSI help', exact: true })).toBeChecked();
+    await expect(page.getByText('ANANSI Mini is ready. Send a message to start it')).toBeVisible();
+    await page.getByRole('radio', { name: 'My knowledge', exact: true }).check();
     await expect(page.getByText('Using fake-chat:test — on this computer')).toBeVisible();
     await expect(page.getByText('qwen2.5:0.5b')).toHaveCount(0);
 
@@ -207,6 +212,7 @@ test('normal journey: choose AI, grounded chat, knowledge, create, restart', asy
     await page.getByRole('button', { name: 'Chat', exact: true }).click();
     await expect(page.locator('.chat-turn')).toHaveCount(0);
     await expect(page.getByText('No messages yet.')).toBeVisible();
+    await page.getByRole('radio', { name: 'My knowledge', exact: true }).check();
     await page.getByLabel('Your message').fill('What does the quokka charter store records in?');
     await page.getByRole('button', { name: 'Send' }).click();
     const firstTurn = page.locator('.chat-turn').nth(0);
@@ -288,6 +294,7 @@ test('normal journey: choose AI, grounded chat, knowledge, create, restart', asy
     await expect(page.getByRole('heading', { level: 1, name: 'Chat' })).toBeVisible();
     await expect(page.locator('.chat-turn')).toHaveCount(0);
     await expect(page.getByText('No messages yet.')).toBeVisible();
+    await page.getByRole('radio', { name: 'My knowledge', exact: true }).check();
     await expect(page.getByText('Using fake-chat:test — on this computer')).toBeVisible();
     await expect(nav.getByRole('button', { name: 'Ask ANANSI' })).toHaveCount(0);
     await page.getByRole('button', { name: 'My knowledge', exact: true }).click();
