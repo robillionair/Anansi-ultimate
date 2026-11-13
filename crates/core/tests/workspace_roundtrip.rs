@@ -393,7 +393,7 @@ fn v1_migration_preserves_original_workspace_and_onboarding_survives_restart() {
         .unwrap();
     assert_eq!(
         reopened["settings"],
-        json!({"reducedMotion":true,"intent":"explore","onboardingComplete":true,"localAiEndpoint":null,"localAiModel":null})
+        json!({"reducedMotion":true,"intent":"explore","onboardingComplete":true,"localAiEndpoint":null,"localAiModel":null,"uiMode":null})
     );
     let old = rusqlite::Connection::open(temp.path().join("preserved-v1.sqlite3")).unwrap();
     assert_eq!(
