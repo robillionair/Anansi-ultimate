@@ -199,7 +199,15 @@ test('choose your AI: local setup, skip, settings, and cloud browser refusal', a
     await expect(page.locator('dt', { hasText: 'Memory' })).toBeVisible();
     await expect(page.locator('dt', { hasText: 'Graphics card' })).toBeVisible();
     await expect(page.locator('dt', { hasText: 'Free disk space' })).toBeVisible();
-    await expect(page.getByText(/Not detected — ANANSI could not read graphics card/)).toBeVisible();
+    // Bind the graphics-card assertion to the actual discovery
+    // response: hosts with a GPU show its name, hosts without
+    // one show the unknown text. Never assume a GPU-less host.
+    const detected = await call('ai', 'discovery', {});
+    if (detected.hardware.gpuName) {
+      await expect(page.locator('dt', { hasText: 'Graphics card' }).locator('..')).toContainText(detected.hardware.gpuName);
+    } else {
+      await expect(page.getByText(/Not detected — ANANSI could not read graphics card/)).toBeVisible();
+    }
     await expect(page.getByText('not running', { exact: false }).first()).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Set up a local runtime manually' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Ollama download' })).toHaveAttribute('href', 'https://ollama.com/download');
