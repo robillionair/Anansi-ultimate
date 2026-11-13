@@ -144,7 +144,10 @@ test('paired browser vault authorization, encrypted backup/export/preview/restor
   );
   expect(sealed.status).toBe(0);
 
-  // Exercise the real paired-browser Vault UI!
+  // Exercise the real paired-browser Vault UI: the Sealed vault region
+  // renders on the workspace view, reached from the Dashboard via
+  // Manage workspace.
+  await page.getByRole('button', { name: 'Manage workspace' }).click();
   const vaultRegion = page.getByRole('region', { name: 'Sealed vault' });
   await expect(page.getByRole('heading', { name: 'Sealed vault' })).toBeVisible();
   // Verify locked read fails closed first
