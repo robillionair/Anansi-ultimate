@@ -1,5 +1,5 @@
 /* Cinematic local observatory. No CSS glow substitutes: optics live in WebGL. */
-.larp-header-group{display:inline-flex;gap:12px;align-items:center}
+.larp-header-group{display:inline-flex;gap:12px;align-items:center;flex-wrap:wrap}
 .larp-toggle-frame{display:inline-flex;padding:1px;background:#645442;align-self:center}
 .larp-toggle-frame-on{background:#d3aa70}
 .larp-toggle{display:inline-flex;align-items:center;gap:8px;border:0;border-radius:0;padding:7px 11px;cursor:pointer;font:10px "JetBrains Mono",ui-monospace,monospace;letter-spacing:1px;color:#ded2c1;background:#100e0b}
