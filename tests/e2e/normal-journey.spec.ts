@@ -202,11 +202,14 @@ test('normal journey: choose AI, grounded chat, knowledge, create, restart', asy
     await page.getByRole('button', { name: 'My knowledge', exact: true }).click();
     await expect(page.getByText('charter.txt')).toBeVisible();
 
-    // 6. Grounded question: the fake answers, cited from evidence.
+    // 6. Leaving Chat discarded the earlier turn (session-only
+    // policy). Grounded question: the fake answers, cited.
     await page.getByRole('button', { name: 'Chat', exact: true }).click();
+    await expect(page.locator('.chat-turn')).toHaveCount(0);
+    await expect(page.getByText('No messages yet.')).toBeVisible();
     await page.getByLabel('Your message').fill('What does the quokka charter store records in?');
     await page.getByRole('button', { name: 'Send' }).click();
-    const firstTurn = page.locator('.chat-turn').nth(1);
+    const firstTurn = page.locator('.chat-turn').nth(0);
     await expect(firstTurn.locator('.status-banner.status-answered')).toBeVisible();
     await expect(firstTurn.locator('.answer-text')).toContainText('SQLite with FTS5');
     await expect(firstTurn.locator('.citation-title').first()).toContainText('charter.txt');
@@ -216,9 +219,9 @@ test('normal journey: choose AI, grounded chat, knowledge, create, restart', asy
     // 7. Follow-up: the previous turn reaches the model as bounded
     // conversation context (not evidence), and citations still come
     // from evidence only.
-    await page.getByLabel('Your message').fill('And why does that matter for offline use?');
+    await page.getByLabel('Your message').fill('Why does the quokka charter use SQLite with FTS5 for local-first search?');
     await page.getByRole('button', { name: 'Send' }).click();
-    const secondTurn = page.locator('.chat-turn').nth(2);
+    const secondTurn = page.locator('.chat-turn').nth(1);
     await expect(secondTurn.locator('.status-banner.status-answered')).toBeVisible();
     await expect(secondTurn.locator('.citation-title').first()).toContainText('charter.txt');
     expect(fakeHits).toBe(2);
@@ -233,7 +236,7 @@ test('normal journey: choose AI, grounded chat, knowledge, create, restart', asy
     await page.getByRole('button', { name: 'Send' }).click();
     await expect(page.getByRole('button', { name: 'Stop' })).toBeVisible();
     await page.getByRole('button', { name: 'Stop' }).click();
-    const thirdTurn = page.locator('.chat-turn').nth(3);
+    const thirdTurn = page.locator('.chat-turn').nth(2);
     await expect(thirdTurn).toContainText('Answer stopped before it finished. Nothing from the partial answer was kept.');
     expect(fakeHits).toBe(3);
     gate.release?.();
@@ -241,7 +244,7 @@ test('normal journey: choose AI, grounded chat, knowledge, create, restart', asy
     await expect(thirdTurn.locator('.status-banner.status-answered')).toHaveCount(0);
     fakeMode = 'answer';
     await thirdTurn.getByRole('button', { name: 'Retry' }).click();
-    const retryTurn = page.locator('.chat-turn').nth(4);
+    const retryTurn = page.locator('.chat-turn').nth(3);
     await expect(retryTurn.locator('.status-banner.status-answered')).toBeVisible();
     await expect(retryTurn.locator('.answer-text')).toContainText('SQLite with FTS5');
     expect(fakeHits).toBe(4);

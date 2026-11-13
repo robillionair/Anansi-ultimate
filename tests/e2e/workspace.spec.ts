@@ -24,7 +24,7 @@ test('workspace creation, duplicate recovery, durable motion setting and API res
   await page.getByLabel('New workspace name').fill('Synthetic browser workspace');await page.getByRole('button',{name:'Create workspace'}).click();
   await expect(page.getByRole('heading',{name:'Review your privacy'})).toBeVisible({timeout:30000});
   await page.getByLabel('I have reviewed these privacy limits').check();await page.getByRole('button',{name:'Continue to AI setup'}).click();await page.getByRole('button',{name:'Skip AI setup and enter ANANSI'}).click();
-  await expect(page.getByRole('heading',{name:'Chat',exact:true})).toBeVisible({timeout:30000});await page.getByRole('button',{name:'Settings',exact:true}).click();await page.getByRole('button',{name:'Switch to detailed view'}).click();await page.getByRole('button',{name:'Dashboard',exact:true}).click();
+  await expect(page.getByRole('heading',{level:1,name:'Chat',exact:true})).toBeVisible({timeout:30000});await page.getByRole('button',{name:'Settings',exact:true}).click();await page.getByRole('button',{name:'Switch to detailed view'}).click();await page.getByRole('button',{name:'Dashboard',exact:true}).click();
   const id=(await page.locator('.workspace-id code').innerText());expect(id).toMatch(/^[a-f0-9]{32}$/);
   await page.getByRole('button',{name:'Settings',exact:true}).click();
   await page.getByRole('button',{name:'Turn reduced motion on'}).click();await expect(page.getByRole('button',{name:'Turn reduced motion off'})).toBeEnabled({timeout:30000});

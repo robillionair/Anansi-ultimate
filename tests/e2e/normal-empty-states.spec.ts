@@ -125,7 +125,7 @@ test('normal empty states: no AI, mode switching, narrow window, keyboard, reduc
     await expect(nav.getByRole('button', { name: 'Dashboard', exact: true })).toBeVisible();
     await expect(nav.getByRole('button', { name: 'Ask ANANSI', exact: true })).toBeVisible();
     await expect(nav.getByRole('button', { name: 'App connections (MCP)', exact: true })).toBeVisible();
-    await page.getByRole('button', { name: 'Memory', exact: true }).click();
+    await page.getByRole('button', { name: 'Notes', exact: true }).click();
     await expect(page.getByText('Kept note')).toBeVisible();
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await expect(page.getByText('Current view: Detailed.')).toBeVisible();

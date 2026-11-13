@@ -103,7 +103,7 @@ test('a workspace with no projects shows the empty-state invitation', async ({ p
     await page.getByLabel('I have reviewed these privacy limits').check();
     await page.getByRole('button', { name: 'Continue to AI setup' }).click();
     await page.getByRole('button', { name: 'Skip AI setup and enter ANANSI' }).click();
-    await expect(page.getByRole('heading', { name: 'Chat', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Chat', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('button', { name: 'Switch to detailed view' }).click();
     await page.getByRole('button', { name: 'Dashboard', exact: true }).click();
