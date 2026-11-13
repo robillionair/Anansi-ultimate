@@ -58,6 +58,12 @@ test('quick actions jump to Ask, LARP, and project creation', async ({ page }) =
     await quickActions(page).getByRole('button', { name: /LARP Telemetry Engine/ }).click();
     await expect(page.getByLabel('LARP telemetry frame')).toBeVisible();
 
+    // The fullscreen HUD intentionally covers the Dashboard. Exit it
+    // via the documented Ctrl+Shift+L toggle before using Dashboard
+    // controls again.
+    await page.keyboard.press('Control+Shift+l');
+    await expect(page.getByLabel('LARP telemetry frame')).toHaveCount(0);
+
     await quickActions(page).getByRole('button', { name: '+ New Project' }).click();
     await expect(page.getByRole('heading', { name: 'Create a project' })).toBeVisible();
   } finally {
