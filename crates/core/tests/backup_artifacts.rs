@@ -743,11 +743,24 @@ fn legacy_package(scratch_root: &Path, dir: &Path, declared: i64, ws: &str) -> V
         } else {
             "workspace_id"
         };
+        // The legacy catalog holds only the columns that
+        // existed at its version; migrations append
+        // columns, so its shape is a prefix of the
+        // current row. Copy that prefix only.
+        let legacy_count: i64 = tx
+            .query_row(
+                &format!("SELECT COUNT(*) FROM pragma_table_info('{table}')"),
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let legacy_count = usize::try_from(legacy_count).unwrap();
         let mut q = source
             .prepare(&format!("SELECT * FROM {table} WHERE {key}=?1"))
             .unwrap();
         let count = q.column_count();
-        let slots = (1..=count)
+        assert!(legacy_count <= count, "{table} legacy shape is not a prefix");
+        let slots = (1..=legacy_count)
             .map(|i| format!("?{i}"))
             .collect::<Vec<_>>()
             .join(",");
@@ -756,7 +769,7 @@ fn legacy_package(scratch_root: &Path, dir: &Path, declared: i64, ws: &str) -> V
             .unwrap();
         let mut rows = q.query(rusqlite::params![ws]).unwrap();
         while let Some(row) = rows.next().unwrap() {
-            let values = (0..count)
+            let values = (0..legacy_count)
                 .map(|i| row.get::<_, rusqlite::types::Value>(i))
                 .collect::<rusqlite::Result<Vec<_>>>()
                 .unwrap();

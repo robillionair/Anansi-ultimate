@@ -15,8 +15,8 @@ import type {SnapshotPreview,RestoreResult,BackupSchedule,AiDiscoveryResponse,Ha
 export type {SnapshotPreview,RestoreResult,BackupSchedule,AiDiscoveryResponse,HardwareProfile,DiscoveredRuntime,ModelRecommendation,RuntimeKind,RuntimeStatus,FitLevel,AskRequest,AskResponse,AskStatus,GroundedCitation,DisclosureManifest,HybridSearchRequest,HybridSearchResult,HybridSearchResponse,ContextCompilationRequest,CompiledContext,ContextChunk,IndexEmbeddingsRequest,IndexEmbeddingsResponse,IngestionBegin,IngestionPart,IngestionStatus,McpServer,McpServerDraft,McpServerList,McpRemoveResult,McpProbeResult,McpTool,McpToolAnnotations,McpPrompt,McpPromptArgument,McpToolCallRequest,McpToolCallResult,McpServerInfo,McpServerToolDef,McpServerConfig,McpResource,McpResourceList,McpResourceContent,McpResourceReadResult,McpPromptList,McpPromptMessage,McpPromptMessageContent,McpPromptGetResult} from './generated';
 import type { ArtifactDetails, ArtifactListResponse, ArtifactVersionsResponse, ArtifactRecord } from './generated';
 export type { ArtifactDetails, ArtifactListResponse, ArtifactVersionsResponse, ArtifactRecord } from './generated';
-import type { Readiness, WorkspaceDetails, WorkspaceList, Intent, MemoryDraft, MemoryDetails, MemoryList, MemoryMetadata, Privacy, LifecycleChange, RelationshipDraft, RelationshipRecord, RelationshipDetails, RelationshipList, Job, JobDetails, JobList, ArtifactChunk, ExportSelection, JobAction } from './generated';
-export type { Readiness, WorkspaceDetails, WorkspaceList, Intent, MemoryDraft, MemoryDetails, MemoryList, MemoryMetadata, Privacy, LifecycleChange, RelationshipDraft, RelationshipRecord, RelationshipDetails, RelationshipList, Job, JobDetails, JobList, ArtifactChunk, ExportSelection, JobAction } from './generated';
+import type { Readiness, WorkspaceDetails, WorkspaceList, Intent, LocalAiChoice, MemoryDraft, MemoryDetails, MemoryList, MemoryMetadata, Privacy, LifecycleChange, RelationshipDraft, RelationshipRecord, RelationshipDetails, RelationshipList, Job, JobDetails, JobList, ArtifactChunk, ExportSelection, JobAction } from './generated';
+export type { Readiness, WorkspaceDetails, WorkspaceList, Intent, LocalAiChoice, MemoryDraft, MemoryDetails, MemoryList, MemoryMetadata, Privacy, LifecycleChange, RelationshipDraft, RelationshipRecord, RelationshipDetails, RelationshipList, Job, JobDetails, JobList, ArtifactChunk, ExportSelection, JobAction } from './generated';
 export type VaultCommandName = 'setup'|'seal'|'unlock'|'read'|'lock'|'rotate'|'backup'|'export'|'preview'|'restore';
 export type EvaluationsSaveInput = Omit<EvaluationsSaveRequest, 'contractVersion' | 'workspaceId'>;
 export type IdeasStartInput = Omit<IdeasGenerateStartRequest, 'contractVersion' | 'workspaceId'>;
@@ -78,7 +78,7 @@ export interface Client {
   listWorkspaces(): Promise<WorkspaceList>;
   createWorkspace(name: string): Promise<WorkspaceDetails>;
   openWorkspace(id: string): Promise<WorkspaceDetails>;
-  updateSettings(id: string, reducedMotion: boolean, preferences?: {intent?:Intent;onboardingComplete?:boolean}): Promise<WorkspaceDetails>;
+  updateSettings(id: string, reducedMotion: boolean, preferences?: {intent?:Intent;onboardingComplete?:boolean;localAi?:LocalAiChoice|null}): Promise<WorkspaceDetails>;
   aiDiscovery(customEndpoints?: string[]): Promise<AiDiscoveryResponse>;
   askAnansi(workspaceId: string, prompt: string, options?: { runtimeEndpoint?: string; modelTag?: string; embeddingModel?: string; maxEvidenceItems?: number }): Promise<AskResponse>;
   hybridSearch(workspaceId: string, options?: { query?: string; model?: string; endpoint?: string; limit?: number; lexicalWeight?: number; semanticWeight?: number; rrfK?: number; kind?: string; includeArchived?: boolean; includeExpired?: boolean }): Promise<HybridSearchResponse>;

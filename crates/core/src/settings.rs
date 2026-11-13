@@ -7,6 +7,24 @@ pub struct WorkspaceSettings {
     pub reduced_motion: bool,
     pub intent: Intent,
     pub onboarding_complete: bool,
+    /// Saved local-AI choice for the Ask local-runtime path
+    /// (schema 12). `None` means unset: Ask uses its
+    /// built-in defaults. Never a credential or secret.
+    #[serde(default)]
+    pub local_ai_endpoint: Option<String>,
+    #[serde(default)]
+    pub local_ai_model: Option<String>,
+}
+
+/// A local-AI choice as submitted by the guided setup:
+/// a loopback runtime endpoint plus an installed model
+/// tag. Both fields travel together; a choice is set or
+/// cleared as one unit.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LocalAiChoice {
+    pub endpoint: String,
+    pub model: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]

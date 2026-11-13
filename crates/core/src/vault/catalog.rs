@@ -145,7 +145,7 @@ impl VaultStore {
         let app: i64 = probe
             .pragma_query_value(None, "application_id", |r| r.get(0))
             .map_err(invalid)?;
-        if app != 0x414e414e || ![8, 9, 10, 11].contains(&version) {
+        if app != 0x414e414e || ![8, 9, 10, 11, 12].contains(&version) {
             return Err(VaultError::UnsupportedSchema);
         }
         drop(probe);
@@ -229,13 +229,14 @@ impl VaultStore {
         // Sealing starts from a database no vault has upgraded
         // yet: the legacy workspace version 8, or a current
         // workspace version (10 from the artifact registry,
-        // 11 from restore lineage). Version 9 is only
-        // reachable through the vault's own upgrade, so
-        // it means a vault already exists here.
+        // 11 from restore lineage, 12 from local-AI
+        // settings). Version 9 is only reachable through
+        // the vault's own upgrade, so it means a vault
+        // already exists here.
         if !matches!(
             tx.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))
                 .map_err(invalid)?,
-            8 | 10 | 11
+            8 | 10 | 11 | 12
         ) {
             return Err(VaultError::UnsupportedSchema);
         }
@@ -306,12 +307,13 @@ impl VaultStore {
             db.execute_batch(include_str!("../../migrations/0009_vault.sql"))
                 .map_err(invalid)?;
             db.pragma_update(None, "user_version", 9).map_err(invalid)?;
-        } else if version == 10 || version == 11 {
-            // Workspace schema v10 (M6 artifact registry) or v11
-            // (restore lineage) may land before any vault
+        } else if version == 10 || version == 11 || version == 12 {
+            // Workspace schema v10 (M6 artifact registry),
+            // v11 (restore lineage), or v12 (local-AI
+            // settings) may land before any vault
             // exists in this database. Apply the vault tables
             // then, keeping the higher user_version: the vault
-            // owns step 9, the workspace chain owns 10/11,
+            // owns step 9, the workspace chain owns 10/11/12,
             // and neither may move the counter backwards.
             let vault_tables: i64 = db
                 .query_row(

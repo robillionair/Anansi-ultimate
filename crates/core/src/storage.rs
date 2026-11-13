@@ -13,8 +13,28 @@ use std::{
 };
 
 const APPLICATION_ID: i64 = 0x414e414e;
-pub(crate) const SCHEMA_VERSION: i64 = 11;
+pub(crate) const SCHEMA_VERSION: i64 = 12;
 pub(crate) const CURRENT_SCHEMA: &str = concat!(
+    include_str!("../migrations/0001_workspace.sql"),
+    "\n",
+    include_str!("../migrations/0002_onboarding.sql"),
+    "\n",
+    include_str!("../migrations/0003_memory.sql"),
+    include_str!("../migrations/0004_lifecycle.sql"),
+    include_str!("../migrations/0005_entities.sql"),
+    include_str!("../migrations/0006_relationship_history.sql"),
+    include_str!("../migrations/0007_jobs.sql"),
+    include_str!("../migrations/0008_backups.sql"),
+    include_str!("../migrations/0010_artifacts.sql"),
+    "\n",
+    include_str!("../migrations/0011_restore_lineage.sql"),
+    "\n",
+    include_str!("../migrations/0012_local_ai.sql")
+);
+/// The schema as of version 11, used to validate v11
+/// backup catalogs exactly before their staging copy is
+/// migrated to the current schema.
+pub(crate) const SCHEMA_11: &str = concat!(
     include_str!("../migrations/0001_workspace.sql"),
     "\n",
     include_str!("../migrations/0002_onboarding.sql"),
@@ -475,6 +495,10 @@ impl Storage {
                     tx.execute_batch(include_str!("../migrations/0011_restore_lineage.sql"))
                         .map_err(|_| corrupt())?;
                 }
+                if locked_version < 12 {
+                    tx.execute_batch(include_str!("../migrations/0012_local_ai.sql"))
+                        .map_err(|_| corrupt())?;
+                }
                 tx.pragma_update(None, "user_version", SCHEMA_VERSION)
                     .map_err(|_| corrupt())?;
             } else if locked_version != SCHEMA_VERSION {
@@ -568,7 +592,7 @@ impl Storage {
         Self::details(&connection, id)
     }
     pub fn update(&self, id: &str, reduced_motion: bool) -> Result<WorkspaceDetails, CommandError> {
-        self.update_preferences(id, reduced_motion, None, None)
+        self.update_preferences(id, reduced_motion, None, None, None)
     }
     pub fn update_preferences(
         &self,
@@ -576,16 +600,29 @@ impl Storage {
         reduced_motion: bool,
         intent: Option<crate::settings::Intent>,
         onboarding_complete: Option<bool>,
+        // Tri-state: None = unchanged, Some(None) = clear,
+        // Some(Some(choice)) = set. Validation happens in
+        // the workspace command before this write.
+        local_ai: Option<Option<crate::settings::LocalAiChoice>>,
     ) -> Result<WorkspaceDetails, CommandError> {
         crate::workspace::validate_id(id)?;
         let mut connection = self.connection(false)?.ok_or_else(not_found)?;
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(|_| unavailable())?;
+        let (local_ai_present, local_ai_endpoint, local_ai_model) = match &local_ai {
+            None => (false, None, None),
+            Some(None) => (true, None, None),
+            Some(Some(choice)) => (
+                true,
+                Some(choice.endpoint.as_str()),
+                Some(choice.model.as_str()),
+            ),
+        };
         let changed = tx
             .execute(
-                "UPDATE workspace_settings SET reduced_motion=?1, intent=COALESCE(?3,intent), onboarding_complete=COALESCE(?4,onboarding_complete) WHERE workspace_id=?2",
-                params![reduced_motion, id, intent.map(|value| value.as_str()), onboarding_complete],
+                "UPDATE workspace_settings SET reduced_motion=?1, intent=COALESCE(?3,intent), onboarding_complete=COALESCE(?4,onboarding_complete), local_ai_endpoint=CASE WHEN ?5 THEN ?6 ELSE local_ai_endpoint END, local_ai_model=CASE WHEN ?5 THEN ?7 ELSE local_ai_model END WHERE workspace_id=?2",
+                params![reduced_motion, id, intent.map(|value| value.as_str()), onboarding_complete, local_ai_present, local_ai_endpoint, local_ai_model],
             )
             .map_err(|_| corrupt())?;
         if changed != 1 {
@@ -596,10 +633,10 @@ impl Storage {
         Ok(details)
     }
     fn details(connection: &Connection, id: &str) -> Result<WorkspaceDetails, CommandError> {
-        connection.query_row("SELECT w.id,w.name,s.reduced_motion,s.intent,s.onboarding_complete FROM workspaces w JOIN workspace_settings s ON s.workspace_id=w.id WHERE w.id=?1", [id], |row| {
+        connection.query_row("SELECT w.id,w.name,s.reduced_motion,s.intent,s.onboarding_complete,s.local_ai_endpoint,s.local_ai_model FROM workspaces w JOIN workspace_settings s ON s.workspace_id=w.id WHERE w.id=?1", [id], |row| {
             let intent: String = row.get(3)?;
             let intent = serde_json::from_value(serde_json::Value::String(intent)).map_err(|_| rusqlite::Error::InvalidQuery)?;
-            Ok(WorkspaceDetails { contract_version:1, schema_version:SCHEMA_VERSION as u32, workspace: Workspace { id:row.get(0)?, name:row.get(1)? }, settings:WorkspaceSettings { reduced_motion:row.get(2)?, intent, onboarding_complete:row.get(4)? } })
+            Ok(WorkspaceDetails { contract_version:1, schema_version:SCHEMA_VERSION as u32, workspace: Workspace { id:row.get(0)?, name:row.get(1)? }, settings:WorkspaceSettings { reduced_motion:row.get(2)?, intent, onboarding_complete:row.get(4)?, local_ai_endpoint:row.get(5)?, local_ai_model:row.get(6)? } })
         }).optional().map_err(|_| corrupt())?.ok_or_else(not_found)
     }
 }

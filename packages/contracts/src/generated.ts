@@ -8073,8 +8073,26 @@ export interface UpdateSettingsRequest {
   contractVersion: number;
   id: string;
   intent?: Intent | null;
+  /**
+   * Local-AI choice for the Ask local-runtime path.
+   * Absent = unchanged; explicit null = clear; an
+   * object = set. The handler distinguishes absent
+   * from null via the raw request value, because
+   * serde collapses both to `None` here.
+   */
+  localAi?: LocalAiChoice | null;
   onboardingComplete?: boolean | null;
   reducedMotion: boolean;
+}
+/**
+ * A local-AI choice as submitted by the guided setup:
+ * a loopback runtime endpoint plus an installed model
+ * tag. Both fields travel together; a choice is set or
+ * cleared as one unit.
+ */
+export interface LocalAiChoice {
+  endpoint: string;
+  model: string;
 }
 export interface UploadBegin {
   bytes: number;
@@ -8151,6 +8169,13 @@ export interface WorkspaceDetails {
 }
 export interface WorkspaceSettings {
   intent: Intent;
+  /**
+   * Saved local-AI choice for the Ask local-runtime path
+   * (schema 12). `None` means unset: Ask uses its
+   * built-in defaults. Never a credential or secret.
+   */
+  localAiEndpoint?: string | null;
+  localAiModel?: string | null;
   onboardingComplete: boolean;
   reducedMotion: boolean;
 }

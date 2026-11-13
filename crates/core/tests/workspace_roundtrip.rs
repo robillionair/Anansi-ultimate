@@ -393,7 +393,7 @@ fn v1_migration_preserves_original_workspace_and_onboarding_survives_restart() {
         .unwrap();
     assert_eq!(
         reopened["settings"],
-        json!({"reducedMotion":true,"intent":"explore","onboardingComplete":true})
+        json!({"reducedMotion":true,"intent":"explore","onboardingComplete":true,"localAiEndpoint":null,"localAiModel":null})
     );
     let old = rusqlite::Connection::open(temp.path().join("preserved-v1.sqlite3")).unwrap();
     assert_eq!(
@@ -416,7 +416,7 @@ fn failed_v1_forward_migration_rolls_back_and_keeps_original_rows_and_version() 
         let connection = rusqlite::Connection::open(&file).unwrap();
         connection
             .execute_batch(
-                "ALTER TABLE workspace_settings DROP COLUMN intent; DROP TABLE IF EXISTS jobs; DROP TABLE IF EXISTS backup_schedules; DROP TABLE IF EXISTS restore_origins; DROP TABLE IF EXISTS backup_uploads; DROP TABLE IF EXISTS artifact_versions; PRAGMA user_version=1;",
+                "ALTER TABLE workspace_settings DROP COLUMN intent; ALTER TABLE workspace_settings DROP COLUMN local_ai_endpoint; ALTER TABLE workspace_settings DROP COLUMN local_ai_model; DROP TABLE IF EXISTS jobs; DROP TABLE IF EXISTS backup_schedules; DROP TABLE IF EXISTS restore_origins; DROP TABLE IF EXISTS backup_uploads; DROP TABLE IF EXISTS artifact_versions; PRAGMA user_version=1;",
             )
             .unwrap();
     }
@@ -506,4 +506,137 @@ fn concurrent_v1_open_migration_and_wal_switch_do_not_fail() {
             assert!(opened.settings.reduced_motion);
         }
     }
+}
+
+#[test]
+fn v11_migration_preserves_settings_and_local_ai_fields_start_unset() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("store");
+    // Establish the owned private root, then install a synthetic v11 catalog.
+    let storage = Storage::new(root.clone()).unwrap();
+    storage.create("Seed").unwrap();
+    let file = root.join(DATABASE_NAME);
+    fs::remove_file(&file).unwrap();
+    {
+        let connection = rusqlite::Connection::open(&file).unwrap();
+        for migration in [
+            include_str!("../migrations/0001_workspace.sql"),
+            include_str!("../migrations/0002_onboarding.sql"),
+            include_str!("../migrations/0003_memory.sql"),
+            include_str!("../migrations/0004_lifecycle.sql"),
+            include_str!("../migrations/0005_entities.sql"),
+            include_str!("../migrations/0006_relationship_history.sql"),
+            include_str!("../migrations/0007_jobs.sql"),
+            include_str!("../migrations/0008_backups.sql"),
+            include_str!("../migrations/0010_artifacts.sql"),
+            include_str!("../migrations/0011_restore_lineage.sql"),
+        ] {
+            connection.execute_batch(migration).unwrap();
+        }
+        connection
+            .pragma_update(None, "application_id", 0x414e414e)
+            .unwrap();
+        connection.pragma_update(None, "user_version", 11).unwrap();
+        connection
+            .execute(
+                "INSERT INTO workspaces VALUES(?1,'Original','original')",
+                ["a".repeat(32)],
+            )
+            .unwrap();
+        connection
+            .execute(
+                "INSERT INTO workspace_settings VALUES(?1,1,'second_memory',1)",
+                ["a".repeat(32)],
+            )
+            .unwrap();
+    }
+    private_permissions(&file, false, false).unwrap();
+    let opened = storage.open(&"a".repeat(32)).unwrap();
+    assert_eq!(opened.schema_version, 12);
+    assert_eq!(opened.workspace.name, "Original");
+    assert!(opened.settings.reduced_motion);
+    assert_eq!(
+        opened.settings.intent,
+        anansi_core::settings::Intent::SecondMemory
+    );
+    assert!(opened.settings.onboarding_complete);
+    assert_eq!(opened.settings.local_ai_endpoint, None);
+    assert_eq!(opened.settings.local_ai_model, None);
+    let version: i64 = rusqlite::Connection::open(&file)
+        .unwrap()
+        .pragma_query_value(None, "user_version", |row| row.get(0))
+        .unwrap();
+    assert_eq!(version, 12);
+}
+
+#[test]
+fn local_ai_choice_save_reopen_clear_and_validation() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("storage");
+    let core = Core::with_storage_root(root.clone());
+    let original = create(&core, "Local AI Choice");
+    assert_eq!(original.settings.local_ai_endpoint, None);
+    assert_eq!(original.settings.local_ai_model, None);
+    // Set a choice through the settings command.
+    let saved = core
+        .workspace_command(
+            "settings",
+            json!({"contractVersion":1,"id":original.workspace.id,"reducedMotion":false,"localAi":{"endpoint":"http://127.0.0.1:11434","model":"qwen2.5:1.5b"}}),
+        )
+        .unwrap();
+    assert_eq!(
+        saved["settings"]["localAiEndpoint"],
+        "http://127.0.0.1:11434"
+    );
+    assert_eq!(saved["settings"]["localAiModel"], "qwen2.5:1.5b");
+    // A non-loopback endpoint is rejected and the saved choice is untouched.
+    let rejected = core.workspace_command(
+        "settings",
+        json!({"contractVersion":1,"id":original.workspace.id,"reducedMotion":false,"localAi":{"endpoint":"https://api.openai.com/v1","model":"gpt-4"}}),
+    );
+    assert!(rejected.is_err());
+    assert_eq!(rejected.unwrap_err().code, ErrorCode::InvalidRequest);
+    // Bad model tags are rejected too.
+    for bad in ["", " leading", "x".repeat(129).as_str()] {
+        let rejected = core.workspace_command(
+            "settings",
+            json!({"contractVersion":1,"id":original.workspace.id,"reducedMotion":false,"localAi":{"endpoint":"http://127.0.0.1:11434","model":bad}}),
+        );
+        assert!(rejected.is_err(), "model {bad:?} must be rejected");
+    }
+    // An unrelated settings update (no localAi field) preserves the choice.
+    let kept = core
+        .workspace_command(
+            "settings",
+            json!({"contractVersion":1,"id":original.workspace.id,"reducedMotion":true}),
+        )
+        .unwrap();
+    assert_eq!(
+        kept["settings"]["localAiEndpoint"],
+        "http://127.0.0.1:11434"
+    );
+    assert_eq!(kept["settings"]["localAiModel"], "qwen2.5:1.5b");
+    // Restart preserves the choice.
+    drop(core);
+    let restarted = Core::with_storage_root(root);
+    let opened = restarted
+        .workspace_command(
+            "open",
+            json!({"contractVersion":1,"id":original.workspace.id}),
+        )
+        .unwrap();
+    assert_eq!(
+        opened["settings"]["localAiEndpoint"],
+        "http://127.0.0.1:11434"
+    );
+    assert_eq!(opened["settings"]["localAiModel"], "qwen2.5:1.5b");
+    // Explicit null clears both fields as one unit.
+    let cleared = restarted
+        .workspace_command(
+            "settings",
+            json!({"contractVersion":1,"id":original.workspace.id,"reducedMotion":true,"localAi":null}),
+        )
+        .unwrap();
+    assert!(cleared["settings"]["localAiEndpoint"].is_null());
+    assert!(cleared["settings"]["localAiModel"].is_null());
 }

@@ -28801,6 +28801,23 @@
           "explore"
         ],
         "type": "string"
+      },
+      "LocalAiChoice": {
+        "additionalProperties": false,
+        "description": "A local-AI choice as submitted by the guided setup:\na loopback runtime endpoint plus an installed model\ntag. Both fields travel together; a choice is set or\ncleared as one unit.",
+        "properties": {
+          "endpoint": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "endpoint",
+          "model"
+        ],
+        "type": "object"
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -28824,6 +28841,18 @@
             "type": "null"
           }
         ]
+      },
+      "localAi": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/LocalAiChoice"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Local-AI choice for the Ask local-runtime path.\nAbsent = unchanged; explicit null = clear; an\nobject = set. The handler distinguishes absent\nfrom null via the raw request value, because\nserde collapses both to `None` here."
       },
       "onboardingComplete": {
         "type": [
@@ -29265,6 +29294,21 @@
         "properties": {
           "intent": {
             "$ref": "#/$defs/Intent"
+          },
+          "localAiEndpoint": {
+            "default": null,
+            "description": "Saved local-AI choice for the Ask local-runtime path\n(schema 12). `None` means unset: Ask uses its\nbuilt-in defaults. Never a credential or secret.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "localAiModel": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "onboardingComplete": {
             "type": "boolean"

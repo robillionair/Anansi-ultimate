@@ -449,7 +449,11 @@ pub fn generate_recommendations(profile: &HardwareProfile) -> Vec<ModelRecommend
     recs
 }
 
-fn parse_loopback_url(endpoint: &str) -> Option<(String, u16, String)> {
+/// Loopback rule shared by discovery probing and by
+/// saved local-AI settings validation: `http://` plus a
+/// loopback host plus a port. Ask keeps its own private
+/// copy of this rule, untouched.
+pub(crate) fn parse_loopback_url(endpoint: &str) -> Option<(String, u16, String)> {
     let trimmed = endpoint.trim();
     let without_proto = trimmed.strip_prefix("http://")?;
 

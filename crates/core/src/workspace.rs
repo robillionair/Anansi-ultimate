@@ -42,6 +42,13 @@ pub struct UpdateSettingsRequest {
     pub reduced_motion: bool,
     pub intent: Option<crate::settings::Intent>,
     pub onboarding_complete: Option<bool>,
+    /// Local-AI choice for the Ask local-runtime path.
+    /// Absent = unchanged; explicit null = clear; an
+    /// object = set. The handler distinguishes absent
+    /// from null via the raw request value, because
+    /// serde collapses both to `None` here.
+    #[serde(default)]
+    pub local_ai: Option<crate::settings::LocalAiChoice>,
 }
 fn input<T: DeserializeOwned>(value: serde_json::Value) -> Result<T, CommandError> {
     if value
@@ -95,6 +102,33 @@ pub(crate) fn validate_id(id: &str) -> Result<(), CommandError> {
     }
     Ok(())
 }
+/// Validate a saved local-AI choice before any write.
+/// The endpoint must satisfy the same loopback rule Ask
+/// enforces (shared helper from `ai_discovery`); the
+/// model tag must be a short printable label. A choice
+/// is never a credential and never authorizes traffic.
+pub(crate) fn validate_local_ai(
+    choice: &crate::settings::LocalAiChoice,
+) -> Result<(), CommandError> {
+    if crate::ai_discovery::parse_loopback_url(&choice.endpoint).is_none() {
+        return Err(CommandError::new(
+            ErrorCode::InvalidRequest,
+            "Inference endpoint must be a valid loopback address (127.0.0.1 or localhost).",
+        ));
+    }
+    let model = &choice.model;
+    if model.is_empty()
+        || model.len() > 128
+        || model.trim() != model
+        || model.chars().any(|c| c.is_control())
+    {
+        return Err(CommandError::new(
+            ErrorCode::InvalidRequest,
+            "Use a model name of 1–128 characters without leading or trailing spaces.",
+        ));
+    }
+    Ok(())
+}
 impl Core {
     pub fn workspace_command(
         &self,
@@ -124,13 +158,21 @@ impl Core {
                     .map_err(|_| crate::storage::unavailable())
             }
             "settings" => {
-                let request: UpdateSettingsRequest = input(value)?;
+                let request: UpdateSettingsRequest = input(value.clone())?;
                 validate_id(&request.id)?;
+                // Tri-state local-AI update: the field's
+                // presence in the raw request separates
+                // "unchanged" (absent) from "clear" (null).
+                let local_ai = value.get("localAi").map(|_| request.local_ai.clone());
+                if let Some(Some(choice)) = &local_ai {
+                    validate_local_ai(choice)?;
+                }
                 serde_json::to_value(self.storage()?.update_preferences(
                     &request.id,
                     request.reduced_motion,
                     request.intent,
                     request.onboarding_complete,
+                    local_ai,
                 )?)
                 .map_err(|_| crate::storage::unavailable())
             }
