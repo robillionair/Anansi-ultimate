@@ -298,11 +298,22 @@ export function checkSqliteCatalogIntegrity(dbPath) {
 export const ANANSI_STORAGE_CONTRACT = {
   catalogFileName: 'workspaces.sqlite3',
   applicationId: 0x414e414e, // 1095647566 decimal ("ANAN")
-  supportedSchemaVersions: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+  supportedSchemaVersions: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13],
   requiredTables: ['workspaces', 'workspace_settings'],
   requiredColumns: {
     workspaces: ['id', 'name', 'name_key'],
     workspace_settings: ['workspace_id', 'reduced_motion'],
+  },
+  // Columns each schema version's migration adds. A catalog
+  // claiming a version must carry every column that version and
+  // all earlier versions added (checked against the live table
+  // in verifyAnansiCatalogContract). Extra columns are allowed;
+  // missing version columns are malformed and refused.
+  versionedColumns: {
+    workspace_settings: {
+      12: ['local_ai_endpoint', 'local_ai_model'],
+      13: ['ui_mode'],
+    },
   },
   rootMarkerName: '.anansi-root',
   rootMarkerContent: 'ANANSI workspace root v1\n',
@@ -599,7 +610,11 @@ export function verifyAnansiCatalogContract(dbPath, options = {}) {
         const colRows = db.prepare(`PRAGMA table_info(${table})`).all();
         const colNames = colRows.map(c => c.name);
         columnsByTable[table] = colNames;
-        const reqCols = ANANSI_STORAGE_CONTRACT.requiredColumns[table] || [];
+        const reqCols = [...(ANANSI_STORAGE_CONTRACT.requiredColumns[table] || [])];
+        const versioned = ANANSI_STORAGE_CONTRACT.versionedColumns?.[table] || {};
+        for (const [since, cols] of Object.entries(versioned)) {
+          if (userVersion >= Number(since)) reqCols.push(...cols);
+        }
         const missingCols = reqCols.filter(c => !colNames.includes(c));
         if (missingCols.length > 0) {
           return {
