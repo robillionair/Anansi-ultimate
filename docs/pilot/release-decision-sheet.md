@@ -44,7 +44,7 @@ inherit them. The earlier library/browser results do
 not establish installer acceptance; later native and
 installed-workflow reviews have their own scope.
 
-- **2026-11-13 current build:** source `6f216e3`, clean;
+- **2026-11-13 earlier pilot build:** source `6f216e3`, clean;
   preflight PASS at 7.13 GiB free RAM, release builds and
   artifact hashes verified. [Build review](../reviews/windows-v1-pilot-release-build.md).
 - **Strengthened native smoke:** seven checks passed
@@ -84,6 +84,17 @@ installed-workflow reviews have their own scope.
   compaction, SwarmTank v2, ChatGPT spike) stay
   Linux-only until Windows review.
 
+## New Normal-mode candidate — 2026-11-13
+
+Clean source `7b1b2f819`, runtime `9c9d9824`: preflight/build
+and 7/7 artifact integrity checks passed; automated native smoke
+passed on rerun and a separate native UI onboarding/note/restart
+workflow passed. The initial CDP restart failure is retained,
+not claimed fixed. Installer SHA-256 starts `023b473c`, NotSigned.
+[Exact identity and scope](../reviews/windows-normal-mode-installer-build.md).
+The existing installation was not replaced. G2/G4 and installed
+workflow evidence below still belong to the older build; they do
+not qualify this new installer. The pilot decision stays NOT DECIDED.
 ## Gates that must close before any customer testing
 
 Each gate needs its evidence field completed with
@@ -93,9 +104,9 @@ earlier gate's evidence exists.
 
 | Gate | Status | Evidence required | Evidence (complete at review) |
 | --- | --- | --- | --- |
-| G1. RAM preflight + isolated build | PASS on source 6f216e3 | Unchanged preflight and isolated build, clean source and cross-checked identity tuple. Threshold unchanged. | [Build review](../reviews/windows-v1-pilot-release-build.md): 7.13 GiB free RAM; all build steps exit 0, seven artifact hashes/sizes verified. |
+| G1. RAM preflight + isolated build | PASS on source 7b1b2f819 | Unchanged preflight and isolated build, clean source and cross-checked identity tuple. Threshold unchanged. | [Normal-mode build review](../reviews/windows-normal-mode-installer-build.md): 9.27 GiB free RAM; all build steps exit 0, seven artifact hashes/sizes verified. |
 | G2. Installer qualification script | PARTIAL: same-host PASS; clean VM OPEN | Full script without SkipUi on a clean machine/VM, including installed UI, uninstall, and preserved data. | [Same-host run](../reviews/windows-v1-installer-workflow-qualification.md) and [record](../evidence/windows-pilot-2026-11-13/installer-verification.json). Fresh isolated target and clean app registration; not clean OS qualification. |
-| G3. Native candidate acceptance | PASS, automated scope only | All seven checks pass with explicit locations and expected hash. Synthetic vault provider is not credential-store evidence. | [Strengthened native review](../reviews/windows-nq01-native-harness-review.md), actual readiness, artifact readback/isolation and post-restart persistence. |
+| G3. Native candidate acceptance | PASS on 7b1b2f819, automated scope; initial CDP failure retained | All seven checks pass with explicit locations and expected hash. Synthetic vault provider is not credential-store evidence. | [Current build/native review](../reviews/windows-normal-mode-installer-build.md): unmodified rerun 7/7 plus separate native UI workflow; initial reconnect failure retained. Earlier [strengthened harness evidence](../reviews/windows-nq01-native-harness-review.md) remains historical. |
 | G4. Fresh install + SmartScreen | OPEN | Manual double-click install on a clean machine/VM; exact SmartScreen behavior and default per-user installation observed. | Not tested; silent same-host installation does not satisfy this. |
 | G5. Restart, backup, fresh restore (native) | PARTIAL | Native restart, saved backup, import, preview, fresh-ID restore and reopened search. | Native backup/restart passed; [browser fresh restore](../reviews/windows-v1-pilot-rc-review.md) is separate. Manual native fresh restore remains open. |
 | G6. Uninstall preserving storage | PARTIAL | App/uninstaller/registration removed; representative storage recursively hash-checked across uninstall. | [Same-host verifier](../reviews/windows-v1-installer-workflow-qualification.md) passed catalog preservation; broader recursive-data/clean-environment coverage remains open. |
