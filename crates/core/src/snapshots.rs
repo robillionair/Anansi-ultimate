@@ -1577,25 +1577,44 @@ mod tests {
     }
 
     #[test]
-    fn v10_and_current_schema_groups_differ_only_on_lineage_key() {
+    fn schema_groups_differ_only_on_lineage_key_and_local_ai_columns() {
         let groups = schema_groups().unwrap();
         let optional = [&groups.vault, &groups.fts, &groups.embeddings];
         let v10 = in_memory_schema(&[crate::storage::SCHEMA_10]).unwrap();
+        let v11 = in_memory_schema(&[crate::storage::SCHEMA_11]).unwrap();
         let current = in_memory_schema(&[crate::storage::CURRENT_SCHEMA]).unwrap();
         assert!(check_schema(&v10, &groups, &groups.core10, &optional).is_ok());
         assert!(check_schema(&v10, &groups, &groups.core11, &optional).is_err());
-        assert!(check_schema(&current, &groups, &groups.core11, &optional).is_ok());
+        assert!(check_schema(&v11, &groups, &groups.core11, &optional).is_ok());
+        assert!(check_schema(&v11, &groups, &groups.core12, &optional).is_err());
+        assert!(check_schema(&current, &groups, &groups.core12, &optional).is_ok());
+        assert!(check_schema(&current, &groups, &groups.core11, &optional).is_err());
         assert!(check_schema(&current, &groups, &groups.core10, &optional).is_err());
-        // The difference is exactly the restore_origins key.
+        // The v10 -> v11 difference is exactly the restore_origins key.
         let v10_row = groups.core10.get("restore_origins").unwrap();
-        let current_row = groups.core11.get("restore_origins").unwrap();
-        assert_ne!(v10_row, current_row);
+        let v11_row = groups.core11.get("restore_origins").unwrap();
+        assert_ne!(v10_row, v11_row);
         assert!(
             groups
                 .core10
                 .iter()
                 .filter(|(name, _)| *name != "restore_origins")
                 .all(|(name, def)| groups.core11.get(name) == Some(def))
+        );
+        // The v11 -> v12 difference is exactly the workspace_settings
+        // row: SQLite rewrites the stored CREATE text when ALTER TABLE
+        // ADD COLUMN runs, so the two local-AI columns are visible in
+        // the schema group and restore validation distinguishes 11
+        // from 12 by structure, not only by user_version.
+        let v11_settings = groups.core11.get("workspace_settings").unwrap();
+        let v12_settings = groups.core12.get("workspace_settings").unwrap();
+        assert_ne!(v11_settings, v12_settings);
+        assert!(
+            groups
+                .core11
+                .iter()
+                .filter(|(name, _)| *name != "workspace_settings")
+                .all(|(name, def)| groups.core12.get(name) == Some(def))
         );
     }
 
