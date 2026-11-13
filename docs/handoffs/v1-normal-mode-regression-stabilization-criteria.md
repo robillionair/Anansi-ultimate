@@ -31,6 +31,16 @@ workspace view itself.
   dispatch + disclosure + usage, streamed cancel, and restart
   persistence.
 
+Addendum (found by the full battery on this tip):
+`artifacts.spec.ts` `pairAndOpen` carries the identical stale
+assertion (h1 `Registry Workspace` after opening). It passed once in
+the prior battery by poll timing against the one-render transient
+before the auto-nav effect fires to the Dashboard; it is the same
+defect class, not a new behavior. AC-S1 applies to it identically.
+No other spec carries this pattern (verified by grep over all
+specs, including the providers workspace-view assertion, which
+follows a real Manage workspace navigation and is correct).
+
 ## 2. Connection workflow — a deliberate route at every stage (AC-S3..S7)
 
 Diagnosis: after pairing with no workspace, the app shows the
