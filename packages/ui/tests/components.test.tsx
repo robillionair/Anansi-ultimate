@@ -142,7 +142,7 @@ test('navigation has a small active set, complete grouped unavailable tools and 
 });
 
 test('onboarding explains actual privacy limits and cannot bypass review using its disabled action', () => {
-  const html = renderToStaticMarkup(<Onboarding workspace={workspace} intent="explore" busy={false} onFinish={() => {}} />);
+  const html = renderToStaticMarkup(<Onboarding client={{} as any} workspace={workspace} intent="explore" busy={false} onFinish={() => {}} />);
   assert.ok(html.includes('I have reviewed these privacy limits'));
   assert.ok(html.includes('disabled=""'));
   assert.ok(html.includes('type="checkbox"'));
@@ -159,7 +159,7 @@ test('onboarding explains actual privacy limits and cannot bypass review using i
 });
 
 test('settings exposes saved intent and meaningful motion action with privacy disclosure', () => {
-  const html = renderToStaticMarkup(<Settings workspace={workspace} busy={false} onSave={() => {}} />);
+  const html = renderToStaticMarkup(<Settings client={{} as any} workspace={workspace} busy={false} onSave={() => {}} />);
   assert.ok(html.includes('Turn reduced motion off'));
   assert.ok(html.includes('Save starting point'));
   assert.ok(html.includes('Review privacy limits'));

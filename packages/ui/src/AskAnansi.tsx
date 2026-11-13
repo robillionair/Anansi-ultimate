@@ -31,6 +31,12 @@ export function AskAnansi({ client, workspaceId }: { client: Client; workspaceId
   const [model,setModel]=useState('qwen2.5:0.5b');
   const [embeddingModel,setEmbeddingModel]=useState('all-minilm:22m');
   const [endpoint,setEndpoint]=useState('http://127.0.0.1:11434');
+  // Prefill the runtime and model from the workspace's saved
+  // local AI setup (Choose your AI), if one was saved. The
+  // saved values only replace the defaults: anything the user
+  // already typed is left alone. A failed read keeps the
+  // defaults, so Ask stays usable without AI setup.
+  useEffect(()=>{let live=true;client.openWorkspace(workspaceId).then(details=>{if(!live)return;if(details.settings.localAiEndpoint)setEndpoint(prev=>prev==='http://127.0.0.1:11434'?details.settings.localAiEndpoint!:prev);if(details.settings.localAiModel)setModel(prev=>prev==='qwen2.5:0.5b'?details.settings.localAiModel!:prev);}).catch(()=>{});return ()=>{live=false;};},[client,workspaceId]);
   const [partial,setPartial]=useState('');
   const active=useRef<string|null>(null);
   const cancelled=useRef(false);
@@ -106,7 +112,8 @@ export function AskAnansi({ client, workspaceId }: { client: Client; workspaceId
         <p>
           Ask questions grounded strictly in your saved workspace memories, notes, and records.
           Inference runs 100% locally on your machine via loopback runtime (Ollama / LM Studio).
-          Zero telemetry, zero cloud data transfer.
+          Zero telemetry, zero cloud data transfer. Ask always uses this local runtime path;
+          other provider-backed screens use the AI Providers setup instead.
         </p>
 
         {ghostEngineRef.current && (
