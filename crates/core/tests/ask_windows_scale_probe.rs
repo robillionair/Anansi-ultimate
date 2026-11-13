@@ -50,6 +50,7 @@ fn small_workspace_reports_unmodified_public_ask_cost() {
             model_tag: Some("offline-test".into()),
             embedding_model: None,
             max_evidence_items: None,
+            conversation_context: Vec::new(),
         })
         .unwrap();
     eprintln!(

@@ -45,6 +45,7 @@ fn ask(
         model_tag: Some("offline-test".into()),
         embedding_model: None,
         max_evidence_items: None,
+        conversation_context: Vec::new(),
     })
 }
 

@@ -301,12 +301,22 @@ export interface ArtifactRecord {
 }
 export interface AskRequest {
   contractVersion: number;
+  /**
+   * Bounded prior-turn context for conversational follow-ups. Absent
+   * means single-question behavior. Turns are conversation content,
+   * never evidence: retrieval and citations ignore them.
+   */
+  conversationContext?: ConversationTurn[];
   embeddingModel?: string | null;
   maxEvidenceItems?: number | null;
   modelTag?: string | null;
   prompt: string;
   runtimeEndpoint?: string | null;
   workspaceId: string;
+}
+export interface ConversationTurn {
+  answer: string;
+  question: string;
 }
 export type AskStatus = "answered" | "insufficientEvidence" | "offline" | "error";
 

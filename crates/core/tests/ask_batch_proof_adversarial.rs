@@ -45,6 +45,7 @@ fn ask(core: &Core, ws: &str, prompt: &str) -> anansi_core::ask::AskResponse {
         model_tag: Some("offline-test".into()),
         embedding_model: None,
         max_evidence_items: None,
+        conversation_context: Vec::new(),
     })
     .unwrap()
 }
@@ -103,6 +104,7 @@ fn proofs_are_not_reused_across_operations() {
             model_tag: Some("offline-test".into()),
             embedding_model: None,
             max_evidence_items: None,
+            conversation_context: Vec::new(),
         })
         .is_err()
     );
@@ -234,6 +236,7 @@ fn deleted_content_directory_fails_closed() {
         model_tag: Some("offline-test".into()),
         embedding_model: None,
         max_evidence_items: None,
+        conversation_context: Vec::new(),
     });
     assert!(result.is_err());
 }

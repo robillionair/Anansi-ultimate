@@ -28,6 +28,7 @@ fn missing_workspace_is_not_reported_as_missing_evidence() {
         model_tag: None,
         embedding_model: None,
         max_evidence_items: None,
+        conversation_context: Vec::new(),
     });
     assert!(result.is_err());
 }
@@ -45,6 +46,7 @@ fn missing_evidence_returns_truthful_insufficient_evidence_status() {
             model_tag: None,
             embedding_model: None,
             max_evidence_items: None,
+            conversation_context: Vec::new(),
         })
         .unwrap();
 
@@ -104,6 +106,7 @@ fn grounded_context_compiles_citations_and_excludes_sealed_records() {
             model_tag: Some("llama3.1:8b".into()),
             embedding_model: None,
             max_evidence_items: Some(5),
+            conversation_context: Vec::new(),
         })
         .unwrap();
 
@@ -187,6 +190,7 @@ fn synthetic_ollama_server_answers_grounded_question() {
             model_tag: Some("llama3.1:8b".into()),
             embedding_model: None,
             max_evidence_items: Some(5),
+            conversation_context: Vec::new(),
         })
         .unwrap();
 
@@ -212,6 +216,7 @@ fn prompt_validation_enforces_bounds_and_safety() {
         model_tag: None,
         embedding_model: None,
         max_evidence_items: None,
+        conversation_context: Vec::new(),
     });
     assert!(empty_res.is_err());
     assert_eq!(
@@ -229,6 +234,7 @@ fn prompt_validation_enforces_bounds_and_safety() {
         model_tag: None,
         embedding_model: None,
         max_evidence_items: None,
+        conversation_context: Vec::new(),
     });
     assert!(big_res.is_err());
     assert_eq!(
@@ -245,6 +251,7 @@ fn prompt_validation_enforces_bounds_and_safety() {
         model_tag: None,
         embedding_model: None,
         max_evidence_items: None,
+        conversation_context: Vec::new(),
     });
     assert!(non_loopback_res.is_err());
     assert_eq!(

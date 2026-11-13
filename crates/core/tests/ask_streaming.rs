@@ -64,6 +64,7 @@ fn partial_tokens_publish_and_cancellation_closes_backend_socket() {
             model_tag: Some("synthetic:small".into()),
             embedding_model: None,
             max_evidence_items: None,
+            conversation_context: Vec::new(),
         })
         .unwrap();
     let request = || AskRunRequest {

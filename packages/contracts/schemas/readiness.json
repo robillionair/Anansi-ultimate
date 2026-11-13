@@ -1225,6 +1225,24 @@
     "type": "object"
   },
   "AskRequest": {
+    "$defs": {
+      "ConversationTurn": {
+        "additionalProperties": false,
+        "properties": {
+          "answer": {
+            "type": "string"
+          },
+          "question": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "question",
+          "answer"
+        ],
+        "type": "object"
+      }
+    },
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "additionalProperties": false,
     "properties": {
@@ -1233,6 +1251,14 @@
         "maximum": 255,
         "minimum": 0,
         "type": "integer"
+      },
+      "conversationContext": {
+        "default": [],
+        "description": "Bounded prior-turn context for conversational follow-ups. Absent\nmeans single-question behavior. Turns are conversation content,\nnever evidence: retrieval and citations ignore them.",
+        "items": {
+          "$ref": "#/$defs/ConversationTurn"
+        },
+        "type": "array"
       },
       "embeddingModel": {
         "default": null,

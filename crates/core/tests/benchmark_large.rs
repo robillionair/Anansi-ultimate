@@ -546,6 +546,7 @@ fn prepare_frozen_large_benchmark() {
                 model_tag: Some("benchmark-offline".into()),
                 embedding_model: None,
                 max_evidence_items: Some(5),
+                conversation_context: Vec::new(),
             })
             .unwrap();
         assert!(

@@ -750,6 +750,7 @@ fn run_ask_embed(
         model_tag: mode.real_model.map(|m| m.to_string()),
         embedding_model: mode.embedding_model.map(|m| m.to_string()),
         max_evidence_items: max_items,
+        conversation_context: Vec::new(),
     };
     // Dead-port call: compilation timing + manifest values.
     let dead = {
@@ -1346,6 +1347,7 @@ fn benchmark_token_consumption() {
             model_tag: None,
             embedding_model: None,
             max_evidence_items: Some(5),
+            conversation_context: Vec::new(),
         })
         .unwrap();
     let a6_offline_ms = a6_offline_t0.elapsed().as_millis() as u64;

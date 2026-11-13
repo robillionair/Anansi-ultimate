@@ -50,6 +50,13 @@ pub struct DisclosureManifest {
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConversationTurn {
+    pub question: String,
+    pub answer: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AskRequest {
     pub contract_version: u8,
     pub workspace_id: String,
@@ -59,6 +66,11 @@ pub struct AskRequest {
     #[serde(default)]
     pub embedding_model: Option<String>,
     pub max_evidence_items: Option<usize>,
+    /// Bounded prior-turn context for conversational follow-ups. Absent
+    /// means single-question behavior. Turns are conversation content,
+    /// never evidence: retrieval and citations ignore them.
+    #[serde(default)]
+    pub conversation_context: Vec<ConversationTurn>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
@@ -124,6 +136,65 @@ fn extract_query_terms(prompt: &str) -> Vec<String> {
         content_words.into_iter().take(8).collect()
     } else {
         words.into_iter().take(8).collect()
+    }
+}
+
+/// Bounds for conversational follow-up context. At most three turns, each
+/// question bounded like a fresh question, each answer truncated (never a
+/// rejection: answers are model output), and the whole section capped by
+/// dropping the oldest turns first. A single turn can never exceed the
+/// section cap (500 + 600 chars plus labels), so the newest turn is always
+/// kept.
+const MAX_CONVERSATION_TURNS: usize = 3;
+const MAX_CONVERSATION_ANSWER_CHARS: usize = 600;
+const MAX_CONVERSATION_SECTION_CHARS: usize = 2000;
+
+/// Render validated conversation turns as a delimited, explicitly
+/// non-evidence section for the compiled prompt. Returns an empty string
+/// when no turns are supplied. Rejects malformed context; truncates long
+/// answers and drops oldest turns to fit the section cap.
+fn conversation_section(turns: &[ConversationTurn]) -> Result<String, CommandError> {
+    if turns.is_empty() {
+        return Ok(String::new());
+    }
+    if turns.len() > MAX_CONVERSATION_TURNS {
+        return Err(CommandError::new(
+            ErrorCode::InvalidRequest,
+            "Conversation context is limited to the last 3 turns.",
+        ));
+    }
+    let mut kept: Vec<(String, String)> = Vec::with_capacity(turns.len());
+    for turn in turns {
+        let question = turn.question.trim();
+        let answer = turn.answer.trim();
+        if question.is_empty() || answer.is_empty() {
+            return Err(CommandError::new(
+                ErrorCode::InvalidRequest,
+                "Conversation turns must have a non-empty question and answer.",
+            ));
+        }
+        if question.len() > 500 {
+            return Err(CommandError::new(
+                ErrorCode::InvalidRequest,
+                "Conversation questions cannot exceed 500 characters.",
+            ));
+        }
+        let truncated: String = answer
+            .chars()
+            .take(MAX_CONVERSATION_ANSWER_CHARS)
+            .collect();
+        kept.push((question.to_string(), truncated));
+    }
+    loop {
+        let mut section =
+            String::from("Earlier in this conversation (not evidence; do not cite):");
+        for (question, answer) in &kept {
+            section.push_str(&format!("\nQ: {question}\nA: {answer}"));
+        }
+        if section.len() <= MAX_CONVERSATION_SECTION_CHARS || kept.len() <= 1 {
+            return Ok(section);
+        }
+        kept.remove(0);
     }
 }
 
@@ -362,6 +433,10 @@ impl Core {
             ));
         }
 
+        // Validate conversation context early, before any retrieval work,
+        // so malformed context is rejected even when evidence is missing.
+        let conversation = conversation_section(&request.conversation_context)?;
+
         let max_items = request.max_evidence_items.unwrap_or(5).clamp(1, 10);
 
         // Validate custom endpoint loopback early if provided
@@ -449,7 +524,15 @@ impl Core {
         }
 
         // 3. Grounding System Prompt Construction
-        let compiled_prompt = compiled.system_prompt;
+        // Conversation turns are appended AFTER compilation, so the shared
+        // context compiler (also used by the explicit context application
+        // command) never sees them. The section is part of the compiled
+        // prompt, its character/token accounting, and the disclosure.
+        let mut compiled_prompt = compiled.system_prompt;
+        if !conversation.is_empty() {
+            compiled_prompt.push_str("\n\n");
+            compiled_prompt.push_str(&conversation);
+        }
 
         let char_count = compiled_prompt.len();
         let est_tokens = char_count / 4;
@@ -687,5 +770,70 @@ mod streaming_protocol_tests {
         assert_eq!(dechunk(b"5\r\nhello\r\n0\r\n\r\n").unwrap(), b"hello");
         assert!(dechunk(b"5\r\nhelloXX").is_err());
         assert!(dechunk(b"ffffff\r\n").is_err());
+    }
+
+    fn turn(question: &str, answer: &str) -> ConversationTurn {
+        ConversationTurn {
+            question: question.to_string(),
+            answer: answer.to_string(),
+        }
+    }
+
+    #[test]
+    fn conversation_section_is_empty_without_turns() {
+        assert_eq!(conversation_section(&[]).unwrap(), "");
+    }
+
+    #[test]
+    fn conversation_section_labels_turns_as_non_evidence() {
+        let section =
+            conversation_section(&[turn("What did we decide?", "We chose Harbor Pier.")]).unwrap();
+        assert!(section.starts_with("Earlier in this conversation (not evidence; do not cite):"));
+        assert!(section.contains("\nQ: What did we decide?"));
+        assert!(section.contains("\nA: We chose Harbor Pier."));
+    }
+
+    #[test]
+    fn conversation_section_rejects_more_than_three_turns() {
+        let turns = vec![
+            turn("q1", "a1"),
+            turn("q2", "a2"),
+            turn("q3", "a3"),
+            turn("q4", "a4"),
+        ];
+        assert!(conversation_section(&turns).is_err());
+    }
+
+    #[test]
+    fn conversation_section_rejects_empty_and_oversized_questions() {
+        assert!(conversation_section(&[turn("", "answer")]).is_err());
+        assert!(conversation_section(&[turn("question", "")]).is_err());
+        assert!(conversation_section(&[turn(&"q".repeat(501), "answer")]).is_err());
+        assert!(conversation_section(&[turn(&"q".repeat(500), "answer")]).is_ok());
+    }
+
+    #[test]
+    fn conversation_section_truncates_long_answers_instead_of_rejecting() {
+        let section =
+            conversation_section(&[turn("q", &"a".repeat(900))]).unwrap();
+        let answer_line = section.lines().find(|line| line.starts_with("A: ")).unwrap();
+        assert_eq!(answer_line.len(), 3 + MAX_CONVERSATION_ANSWER_CHARS);
+    }
+
+    #[test]
+    fn conversation_section_drops_oldest_turns_to_fit_the_cap() {
+        // Three ~800-char turns exceed the 2,000-char cap; the oldest
+        // must go while the middle and newest turns survive.
+        let pad = "x".repeat(185);
+        let turns = vec![
+            turn(&format!("oldest question {pad}"), &"o".repeat(600)),
+            turn(&format!("middle question {pad}"), &"m".repeat(600)),
+            turn(&format!("newest question {pad}"), &"n".repeat(600)),
+        ];
+        let section = conversation_section(&turns).unwrap();
+        assert!(section.len() <= MAX_CONVERSATION_SECTION_CHARS);
+        assert!(!section.contains("oldest question"));
+        assert!(section.contains("middle question"));
+        assert!(section.contains("newest question"));
     }
 }
