@@ -20,7 +20,7 @@ test('local title search filters, exact revision reader, literal content, update
   try{
     await start();
     const workspace=(await call('workspaces','create',{name:'Title search browser fixture'})).workspace;
-    await call('workspaces','settings',{id:workspace.id,reducedMotion:true,onboardingComplete:true});
+    await call('workspaces','settings',{id:workspace.id,reducedMotion:true,onboardingComplete:true,uiMode:'advanced'});
     const other=(await call('workspaces','create',{name:'Isolated search fixture'})).workspace;
     const draft={title:'Café 世界 research',body:'<script>globalThis.searchExecuted=true</script>\n![remote](https://example.invalid/private)',sourceReferences:['Synthetic source reference']};
     const original=await call('memories','create',{workspaceId:workspace.id,draft});
@@ -64,7 +64,7 @@ test('real semantic UI workflow: save record -> index -> retrieve paraphrase wit
   try{
     await start();
     const workspace=(await call('workspaces','create',{name:'Semantic Paraphrase Workflow'})).workspace;
-    await call('workspaces','settings',{id:workspace.id,reducedMotion:true,onboardingComplete:true});
+    await call('workspaces','settings',{id:workspace.id,reducedMotion:true,onboardingComplete:true,uiMode:'advanced'});
 
     // 1. Pair and open workspace
     await pair();

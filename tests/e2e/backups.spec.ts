@@ -70,6 +70,7 @@ test('backup captures real catalog and restores all entity/history data after re
   await pair(page);await page.getByRole('button',{name:'Continue to workspace'}).click();
   await page.getByLabel('New workspace name').fill('Backup browser fixture');await page.getByRole('button',{name:'Create workspace'}).click();
   await page.getByLabel('I have reviewed these privacy limits').check();await page.getByRole('button',{name:'Continue to AI setup'}).click();await page.getByRole('button',{name:'Skip AI setup and enter ANANSI'}).click();
+  await page.getByRole('button',{name:'Settings',exact:true}).click();await page.getByRole('button',{name:'Switch to detailed view'}).click();await page.getByRole('button',{name:'Dashboard',exact:true}).click();
   const original=await page.locator('.workspace-id code').innerText();const job=await prepareBackup(page,'Browser');
   const imported=await roundTripSavedBackup(page,job,root);
   const restored=await restoreBackup(page,imported,'Restored browser fixture');expect(restored).not.toBe(original);await checkBackup(page,'Browser');

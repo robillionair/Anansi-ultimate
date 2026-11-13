@@ -16,6 +16,7 @@ async function pair(page:import('@playwright/test').Page){await page.goto('/');a
 test('notes, explicit lifecycle, supersession, expiry and historical comparison survive restart',async({page})=>{
   test.setTimeout(360000);await pair(page);
   await page.getByRole('button',{name:'Continue to workspace'}).click();await page.getByLabel('New workspace name').fill('Lifecycle browser fixture');await page.getByRole('button',{name:'Create workspace'}).click();await page.getByLabel('I have reviewed these privacy limits').check();await page.getByRole('button',{name:'Continue to AI setup'}).click();await page.getByRole('button',{name:'Skip AI setup and enter ANANSI'}).click();
+  await page.getByRole('button',{name:'Settings',exact:true}).click();await page.getByRole('button',{name:'Switch to detailed view'}).click();await page.getByRole('button',{name:'Dashboard',exact:true}).click();
   const workspaceId=await page.locator('.workspace-id code').innerText();
   await prepareLifecycle(page,'Browser');await stop();await start();await pair(page);await page.getByLabel('Existing workspace').selectOption(workspaceId);await page.getByRole('button',{name:'Open workspace',exact:true}).click();await checkLifecycle(page,'Browser');
   await page.setViewportSize({width:390,height:844});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await page.screenshot({path:'test-results/browser-memory-lifecycle.png',fullPage:true});

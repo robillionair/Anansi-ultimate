@@ -210,7 +210,8 @@ export async function startSession(page: Page, reducedMotion: boolean): Promise<
   await startApi();
   const created = await call('workspaces', 'create', { name: 'Collider Workspace' });
   const workspaceId = created.body.workspace.id as string;
-  await call('workspaces', 'settings', { id: workspaceId, reducedMotion, onboardingComplete: true });
+  // Helper-based specs exercise Advanced surfaces; run them in Detailed view.
+  await call('workspaces', 'settings', { id: workspaceId, reducedMotion, onboardingComplete: true, uiMode: 'advanced' });
   fs.mkdirSync(path.join(root, 'storage', 'provider-config'), { recursive: true });
   fs.writeFileSync(path.join(root, 'storage', 'provider-config', `${workspaceId}.json`), JSON.stringify({
     providers: [{

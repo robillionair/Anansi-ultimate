@@ -115,7 +115,7 @@ test('integrated checkpoint: workspace, memory lifecycle + search, provider stre
   try {
     await startApi();
     const workspace = (await call('workspaces', 'create', { name: 'Checkpoint Workspace' })).workspace;
-    await call('workspaces', 'settings', { id: workspace.id, reducedMotion: true, onboardingComplete: true });
+    await call('workspaces', 'settings', { id: workspace.id, reducedMotion: true, onboardingComplete: true, uiMode: 'advanced' });
 
     // --- Memory lifecycle, entirely in the UI -------------------
     await pairAndOpen(workspace.id);

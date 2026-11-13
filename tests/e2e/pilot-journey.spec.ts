@@ -153,6 +153,12 @@ test('pilot journey: fresh start to restored reopen with synthetic data', async 
     await page.getByRole('button', { name: 'Continue to AI setup' }).click();
     await expect(page.getByRole('heading', { name: 'Choose AI setup' })).toBeVisible();
     await page.getByRole('button', { name: 'Skip AI setup and enter ANANSI' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Chat' })).toBeVisible();
+    // The journey exercises Advanced tools; switch to Detailed view.
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.getByRole('button', { name: 'Switch to detailed view' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Detailed view on.' })).toBeVisible();
+    await page.getByRole('button', { name: 'Dashboard', exact: true }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible();
     const overview = page.getByRole('region', { name: 'Workspace overview' });
     await expect(overview).toContainText('Pilot Journey');

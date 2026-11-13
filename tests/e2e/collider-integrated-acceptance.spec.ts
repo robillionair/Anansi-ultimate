@@ -236,7 +236,7 @@ test('integrated: selection -> review -> collision -> save -> transfer -> restar
     await startApi();
     const created = await call('workspaces', 'create', { name: 'Integrated Workspace' });
     const workspaceId = created.body.workspace.id as string;
-    await call('workspaces', 'settings', { id: workspaceId, reducedMotion: true, onboardingComplete: true });
+    await call('workspaces', 'settings', { id: workspaceId, reducedMotion: true, onboardingComplete: true, uiMode: 'advanced' });
     writeProviderConfig(workspaceId);
     const draft = (title: string, body: string, extra: Record<string, unknown> = {}) => ({
       title, body,

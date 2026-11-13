@@ -67,6 +67,7 @@ test('project export downloads open Markdown and JSON and survives service resta
   await pair(page);await page.getByRole('button',{name:'Continue to workspace'}).click();
   await page.getByLabel('New workspace name').fill('Export browser fixture');await page.getByRole('button',{name:'Create workspace'}).click();
   await page.getByLabel('I have reviewed these privacy limits').check();await page.getByRole('button',{name:'Continue to AI setup'}).click();await page.getByRole('button',{name:'Skip AI setup and enter ANANSI'}).click();
+  await page.getByRole('button',{name:'Settings',exact:true}).click();await page.getByRole('button',{name:'Switch to detailed view'}).click();await page.getByRole('button',{name:'Dashboard',exact:true}).click();
   const workspaceId=await page.locator('.workspace-id code').innerText();const jobId=await prepareExport(page,'Browser');
   const before=path.join(root,'before.tar');await downloadExport(page,jobId,before);const inspected=inspectExport(before,'Browser');
   for(const scope of ['records','workspace']){

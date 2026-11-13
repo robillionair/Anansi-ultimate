@@ -98,10 +98,15 @@ test('a workspace with no projects shows the empty-state invitation', async ({ p
       (created.body.id as string);
     await session.openWorkspace(emptyId);
     // A fresh workspace is not onboarded yet, so the onboarding flow
-    // shows first; completing it lands on the Dashboard.
+    // shows first; completing it lands on Chat (Normal mode). This
+    // test exercises the Dashboard, so it switches to Detailed view.
     await page.getByLabel('I have reviewed these privacy limits').check();
     await page.getByRole('button', { name: 'Continue to AI setup' }).click();
     await page.getByRole('button', { name: 'Skip AI setup and enter ANANSI' }).click();
+    await expect(page.getByRole('heading', { name: 'Chat', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.getByRole('button', { name: 'Switch to detailed view' }).click();
+    await page.getByRole('button', { name: 'Dashboard', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Dashboard', exact: true })).toBeVisible();
     await expect(page.getByText('No projects yet')).toBeVisible();
     await expect(projectHub(page).getByRole('button', { name: 'Continue Pipeline' })).toHaveCount(0);

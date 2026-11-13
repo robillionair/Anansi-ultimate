@@ -153,7 +153,7 @@ test('provider workflow: rejected authorization, persisted config, dispatch, dis
   try {
     await startApi();
     const workspace = (await call('workspaces', 'create', { name: 'Providers E2E Workspace' })).workspace;
-    await call('workspaces', 'settings', { id: workspace.id, reducedMotion: true, onboardingComplete: true });
+    await call('workspaces', 'settings', { id: workspace.id, reducedMotion: true, onboardingComplete: true, uiMode: 'advanced' });
     await pairAndOpen(workspace.id);
 
     // 1. Rejected authorization: a browser session cannot

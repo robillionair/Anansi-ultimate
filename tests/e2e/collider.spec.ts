@@ -138,7 +138,7 @@ test('lexi-collider: no inference before submit -> collide -> cancel saves nothi
     await startApi();
     const created = await call('workspaces', 'create', { name: 'Collider Workspace' });
     const workspaceId = created.body.workspace.id as string;
-    await call('workspaces', 'settings', { id: workspaceId, reducedMotion: true, onboardingComplete: true });
+    await call('workspaces', 'settings', { id: workspaceId, reducedMotion: true, onboardingComplete: true, uiMode: 'advanced' });
     fs.mkdirSync(path.join(root, 'storage', 'provider-config'), { recursive: true });
     fs.writeFileSync(path.join(root, 'storage', 'provider-config', `${workspaceId}.json`), JSON.stringify({
       providers: [{

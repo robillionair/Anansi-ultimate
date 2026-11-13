@@ -10,7 +10,7 @@ test('demo build automatically opens only the sample workspace and enters the po
   const pairing=await new Promise<{endpoint:string;token:string}>((resolve,reject)=>{let out='';const timer=setTimeout(()=>reject(Error('demo API timeout')),30000);api.once('error',reject);api.stdout!.on('data',chunk=>{out+=chunk;const m=out.match(/Pairing file: (.+)\r?\n/);if(m){clearTimeout(timer);resolve(JSON.parse(fs.readFileSync(m[1].trim(),'utf8')));}});});
   const call=async(group:string,operation:string,input:Record<string,unknown>)=>{const r=await fetch(`${pairing.endpoint}/v1/${group}/${operation}`,{method:'POST',headers:{Origin:'http://127.0.0.1:1420',Authorization:`Bearer ${pairing.token}`,'Content-Type':'application/json'},body:JSON.stringify({contractVersion:1,...input})});expect(r.ok).toBe(true);return r.json();};
   const demo=(await call('workspaces','create',{name:'LARP Demo'})).workspace;
-  await call('workspaces','settings',{id:demo.id,reducedMotion:false,onboardingComplete:true});
+  await call('workspaces','settings',{id:demo.id,reducedMotion:false,onboardingComplete:true,uiMode:'advanced'});
   await call('memories','create',{workspaceId:demo.id,kind:'memory',draft:{title:'Visible demo memory',body:'Clearly labelled synthetic local demo record.'}});
   const other=(await call('workspaces','create',{name:'Private work'})).workspace;
   await call('memories','create',{workspaceId:other.id,kind:'memory',draft:{title:'PRIVATE_NOT_AUTO_OPENED',body:'Must not be loaded by demo startup.'}});

@@ -106,7 +106,7 @@ test('transfer concurrency: two processes submitting the identical transfer crea
     const first = await startApi(path.join(root, 'pairing-1'));
     const created = await call(first, 'workspaces', 'create', { name: 'Transfer Concurrency Workspace' });
     const workspaceId = created.body.workspace.id as string;
-    await call(first, 'workspaces', 'settings', { id: workspaceId, reducedMotion: true, onboardingComplete: true });
+    await call(first, 'workspaces', 'settings', { id: workspaceId, reducedMotion: true, onboardingComplete: true, uiMode: 'advanced' });
     const project = await call(first, 'memories', 'create', {
       workspaceId,
       kind: 'project',

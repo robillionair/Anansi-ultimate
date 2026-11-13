@@ -131,7 +131,7 @@ test('opportunity discovery: supplied sources -> discover -> save -> evaluate ->
     await startApi();
     const created = await call('workspaces', 'create', { name: 'Opportunities Workspace' });
     const workspaceId = created.body.workspace.id as string;
-    await call('workspaces', 'settings', { id: workspaceId, reducedMotion: true, onboardingComplete: true });
+    await call('workspaces', 'settings', { id: workspaceId, reducedMotion: true, onboardingComplete: true, uiMode: 'advanced' });
     const notes = await call('memories', 'create', {
       workspaceId,
       draft: {

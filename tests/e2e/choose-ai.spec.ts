@@ -134,6 +134,12 @@ test('choose your AI: local setup, skip, settings, and cloud browser refusal', a
     await page.getByRole('button', { name: 'Open workspace', exact: true }).click();
   }
 
+  async function switchToDetailed() {
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.getByRole('button', { name: 'Switch to detailed view' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Detailed view on.' })).toBeVisible();
+  }
+
   async function reachAiStep() {
     await page.getByLabel('I have reviewed these privacy limits').check();
     await page.getByRole('button', { name: 'Continue to AI setup' }).click();
@@ -232,20 +238,24 @@ test('choose your AI: local setup, skip, settings, and cloud browser refusal', a
     await expect(page.getByText(/No question was sent/)).toBeVisible();
     await expect(saveButton).toBeEnabled();
 
-    // 7. Save, enter, and Ask opens prefilled with the choice.
+    // 7. Save, enter on Chat (Normal landing), switch to Detailed
+    // view, and Ask opens prefilled with the choice.
     await saveButton.click();
     await expect(page.getByText(/Local AI saved: synthetic-7b/)).toBeVisible();
     await page.getByRole('button', { name: 'Enter ANANSI' }).click();
-    await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Chat' })).toBeVisible();
+    await switchToDetailed();
     await page.getByRole('button', { name: 'Ask ANANSI', exact: true }).click();
     await expect(page.getByLabel('Installed Ollama model')).toHaveValue('synthetic-7b');
     await expect(page.getByLabel('Local inference endpoint')).toHaveValue(runtimeUrl);
 
-    // 8. Restart persistence: Ask stays prefilled, the seeded
+    // 8. Restart persistence: the Detailed view choice survives
+    // (Dashboard landing), Ask stays prefilled, and the seeded
     // provider and budget are untouched.
     await stopApi();
     await startApi();
     await pairAndOpen(workspace.id);
+    await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible();
     await page.getByRole('button', { name: 'Ask ANANSI', exact: true }).click();
     await expect(page.getByLabel('Installed Ollama model')).toHaveValue('synthetic-7b');
     await expect(page.getByLabel('Local inference endpoint')).toHaveValue(runtimeUrl);
@@ -274,7 +284,8 @@ test('choose your AI: local setup, skip, settings, and cloud browser refusal', a
     await pairAndOpen(skipped.id);
     await reachAiStep();
     await page.getByRole('button', { name: 'Skip AI setup and enter ANANSI' }).click();
-    await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Chat' })).toBeVisible();
+    await switchToDetailed();
     await page.getByRole('button', { name: 'Ask ANANSI', exact: true }).click();
     await expect(page.getByLabel('Installed Ollama model')).toHaveValue('qwen2.5:0.5b');
 
@@ -300,7 +311,7 @@ test('choose your AI: local setup, skip, settings, and cloud browser refusal', a
     await page.getByRole('button', { name: 'Back to choices' }).click();
     await expect(page.getByRole('button', { name: 'Skip AI setup and enter ANANSI' })).toBeVisible();
     await page.getByRole('button', { name: 'Skip AI setup and enter ANANSI' }).click();
-    await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Chat' })).toBeVisible();
 
     // Setup made zero generation calls and wrote no provider config
     // for the cloud workspace (the refused save stored nothing).

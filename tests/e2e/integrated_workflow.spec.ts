@@ -126,7 +126,7 @@ test('integrated workflow: project -> ideas -> evaluation -> backup -> fresh res
     await startApi();
     const created = await call('workspaces', 'create', { name: 'Workflow Workspace' });
     const workspaceId = created.body.workspace.id as string;
-    await call('workspaces', 'settings', { id: workspaceId, reducedMotion: true, onboardingComplete: true });
+    await call('workspaces', 'settings', { id: workspaceId, reducedMotion: true, onboardingComplete: true, uiMode: 'advanced' });
     await call('memories', 'create', {
       workspaceId,
       draft: {

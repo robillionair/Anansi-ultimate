@@ -78,7 +78,7 @@ function workspaceDetails(name: string): WorkspaceDetails {
   return {
     contractVersion: 1,
     schemaVersion: 1,
-    settings: { intent: 'explore', onboardingComplete: true, reducedMotion: false },
+    settings: { intent: 'explore', onboardingComplete: true, reducedMotion: false, uiMode: 'advanced' },
     workspace: { id: WORKSPACE_ID, name },
   };
 }

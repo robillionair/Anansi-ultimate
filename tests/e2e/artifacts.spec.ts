@@ -74,7 +74,7 @@ test('artifact registry: project -> v1 -> v2 -> inspect both -> archive/restore 
   try {
     await startApi();
     const workspace = (await call('workspaces', 'create', { name: 'Registry Workspace' })).body.workspace;
-    await call('workspaces', 'settings', { id: workspace.id, reducedMotion: true, onboardingComplete: true });
+    await call('workspaces', 'settings', { id: workspace.id, reducedMotion: true, onboardingComplete: true, uiMode: 'advanced' });
     await pairAndOpen(workspace.id);
 
     // --- Project + artifact workflow, entirely in the UI ----

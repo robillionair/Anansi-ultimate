@@ -85,7 +85,7 @@ test('integrated ask anansi workflow: grounded citations, missing evidence, offl
   try {
     await start();
     const workspace = (await call('workspaces', 'create', { name: 'Ask ANANSI Integration Workspace' })).workspace;
-    await call('workspaces', 'settings', { id: workspace.id, reducedMotion: true, onboardingComplete: true });
+    await call('workspaces', 'settings', { id: workspace.id, reducedMotion: true, onboardingComplete: true, uiMode: 'advanced' });
 
     // Seed notes and records
     await call('memories', 'create', {

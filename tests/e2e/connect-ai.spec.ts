@@ -152,7 +152,7 @@ test('connect AI: guided flow prefill, browser refusal with desktop direction, r
   try {
     await startApi();
     const workspace = (await call('workspaces', 'create', { name: 'Connect AI E2E Workspace' })).workspace;
-    await call('workspaces', 'settings', { id: workspace.id, reducedMotion: true, onboardingComplete: true });
+    await call('workspaces', 'settings', { id: workspace.id, reducedMotion: true, onboardingComplete: true, uiMode: 'advanced' });
 
     // 1. Provider A with a budget arrives as the persisted config
     // (owner-equivalent) and survives an API restart.

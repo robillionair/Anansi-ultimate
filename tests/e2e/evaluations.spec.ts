@@ -85,7 +85,7 @@ test('evaluation: saved idea set -> assess -> save -> reopen -> rubric v2 -> his
     await startApi();
     const created = await call('workspaces', 'create', { name: 'Eval Workspace' });
     const workspaceId = created.body.workspace.id as string;
-    await call('workspaces', 'settings', { id: workspaceId, reducedMotion: true, onboardingComplete: true });
+    await call('workspaces', 'settings', { id: workspaceId, reducedMotion: true, onboardingComplete: true, uiMode: 'advanced' });
     const project = await call('memories', 'create', {
       workspaceId, kind: 'project',
       draft: {

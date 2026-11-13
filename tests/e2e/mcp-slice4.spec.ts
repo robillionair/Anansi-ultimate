@@ -10,7 +10,7 @@ test.beforeEach(async ({ page }) => {
 async function openMcp(page: import('@playwright/test').Page) {
   const session = await startSession(page, false);
   await session.openWorkspace(session.workspaceId);
-  await page.getByRole('button', { name: 'MCP', exact: true }).click();
+  await page.getByRole('button', { name: 'App connections (MCP)', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Register an MCP server', exact: true })).toBeVisible();
   return session;
 }
