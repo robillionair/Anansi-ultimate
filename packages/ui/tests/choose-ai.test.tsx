@@ -111,21 +111,88 @@ test('low RAM suggests the smallest fitting model to install and never a tight o
   assert.equal(installedChoices(s).length, 0);
 });
 
-test('the only installed model is suggested even when its fit is insufficient, with its minimum named', () => {
+test('a known-insufficient installed model is never suggested, but stays manually visible with a warning', () => {
   const s = scan({
     recommendations: [rec('qwen2.5:7b', 'insufficient', 8 * GB)],
     runtimes: [
       { endpoint: 'http://127.0.0.1:11434', kind: 'ollama', models: ['qwen2.5:7b'], status: 'available', version: null },
     ],
   });
-  assert.deepEqual(suggestInstalledChoice(s), {
-    endpoint: 'http://127.0.0.1:11434',
-    model: 'qwen2.5:7b',
-  });
-  assert.match(
-    suggestionExplanation(s, { endpoint: 'http://127.0.0.1:11434', model: 'qwen2.5:7b' }),
-    /at least 8\.0 GB/,
+  assert.equal(suggestInstalledChoice(s), null);
+  assert.deepEqual(
+    installedChoices(s).map((c) => c.model),
+    ['qwen2.5:7b'],
   );
+  const explanation = suggestionExplanation(s, { endpoint: 'http://127.0.0.1:11434', model: 'qwen2.5:7b' });
+  assert.match(explanation, /at least 8\.0 GB/);
+  assert.match(explanation, /not recommended/);
+  assert.doesNotMatch(explanation, /headroom/i);
+});
+
+test('a comfortable installed model is suggested over an insufficient one', () => {
+  const s = scan({
+    recommendations: [rec('qwen2.5:14b', 'insufficient', 14 * GB), rec('qwen2.5:3b', 'comfortable', 4 * GB)],
+    runtimes: [
+      {
+        endpoint: 'http://127.0.0.1:11434',
+        kind: 'ollama',
+        models: ['qwen2.5:14b', 'qwen2.5:3b'],
+        status: 'available',
+        version: null,
+      },
+    ],
+  });
+  assert.equal(suggestInstalledChoice(s)?.model, 'qwen2.5:3b');
+});
+
+test('a tight installed model may be suggested, but its explanation claims no headroom', () => {
+  const s = scan({
+    recommendations: [rec('qwen2.5:32b', 'tight', 24 * GB)],
+    runtimes: [
+      { endpoint: 'http://127.0.0.1:11434', kind: 'ollama', models: ['qwen2.5:32b'], status: 'available', version: null },
+    ],
+  });
+  assert.equal(suggestInstalledChoice(s)?.model, 'qwen2.5:32b');
+  const explanation = suggestionExplanation(s, { endpoint: 'http://127.0.0.1:11434', model: 'qwen2.5:32b' });
+  assert.match(explanation, /at least 24\.0 GB/);
+  assert.match(explanation, /little memory/);
+  assert.doesNotMatch(explanation, /headroom/i);
+});
+
+test('unknown memory never yields a headroom claim', () => {
+  const s = scan({
+    hardware: {
+      architecture: 'x64',
+      availableRamBytes: 0,
+      freeStorageBytes: 200 * GB,
+      gpuName: null,
+      logicalCpuCores: 4,
+      totalRamBytes: 0,
+      vramBytes: null,
+    },
+    recommendations: [rec('qwen2.5:7b', 'recommended', 8 * GB)],
+  });
+  const explanation = suggestionExplanation(s, { endpoint: 'http://127.0.0.1:11434', model: 'qwen2.5:7b' });
+  assert.match(explanation, /could not be read/);
+  assert.doesNotMatch(explanation, /headroom/i);
+});
+
+test('a rating that disagrees with the numbers still warns instead of claiming headroom', () => {
+  const s = scan({
+    hardware: {
+      architecture: 'x64',
+      availableRamBytes: 2 * GB,
+      freeStorageBytes: 200 * GB,
+      gpuName: null,
+      logicalCpuCores: 4,
+      totalRamBytes: 8 * GB,
+      vramBytes: null,
+    },
+    recommendations: [rec('qwen2.5:14b', 'comfortable', 14 * GB)],
+  });
+  const explanation = suggestionExplanation(s, { endpoint: 'http://127.0.0.1:11434', model: 'qwen2.5:14b' });
+  assert.match(explanation, /not recommended/);
+  assert.doesNotMatch(explanation, /headroom/i);
 });
 
 test('unrated installed models rank as comfortable and never outrank a recommended model', () => {

@@ -86,24 +86,30 @@ const FIT_RANK: Record<string, number> = {
   insufficient: 3,
 };
 
-/** Suggest the best already-installed model: a recommended or
- *  comfortable fit first, largest minimum memory first. Models
- *  the backend does not rate (user-installed tags) rank as
- *  comfortable. A tight model is only suggested when it is
- *  the only installed model. Returns null when nothing is
- *  installed. */
+/** Suggest the best already-installed model: recommended first,
+ *  then comfortable, then tight; largest minimum memory first
+ *  within a fit. Models the backend does not rate
+ *  (user-installed tags) rank as comfortable. A model the
+ *  backend rates insufficient is never suggested, even when it
+ *  is the only installed model: the caller shows the
+ *  no-suggestion state instead, and the user may still pick the
+ *  model manually, with its warning visible. Returns null when
+ *  nothing suggestible is installed. */
 export function suggestInstalledChoice(scan: AiDiscoveryResponse): LocalAiChoice | null {
   const installed = installedChoices(scan);
   if (installed.length === 0) return null;
   const byTag = new Map(scan.recommendations.map((rec) => [rec.modelTag, rec]));
-  const scored = installed.map((choice) => {
-    const rec = byTag.get(choice.model);
-    return {
-      choice,
-      rank: rec ? FIT_RANK[rec.fitLevel] : FIT_RANK.comfortable,
-      minimum: rec ? rec.minimumRamBytes : 0,
-    };
-  });
+  const scored = installed
+    .filter((choice) => byTag.get(choice.model)?.fitLevel !== 'insufficient')
+    .map((choice) => {
+      const rec = byTag.get(choice.model);
+      return {
+        choice,
+        rank: rec ? FIT_RANK[rec.fitLevel] : FIT_RANK.comfortable,
+        minimum: rec ? rec.minimumRamBytes : 0,
+      };
+    });
+  if (scored.length === 0) return null;
   scored.sort((a, b) => a.rank - b.rank || b.minimum - a.minimum);
   return scored[0].choice;
 }
@@ -134,11 +140,32 @@ export function suggestionExplanation(
   if (!rec) {
     return 'It is already installed on this computer, so there is nothing to download.';
   }
+  const minimum = formatBytes(rec.minimumRamBytes);
+  // Insufficient by backend rating, or by the numbers when the
+  // rating and the memory disagree: never claim headroom.
+  if (rec.fitLevel === 'insufficient' || (total > 0 && rec.minimumRamBytes > total)) {
+    if (total <= 0) {
+      return `It needs at least ${minimum} of memory and is rated insufficient for this computer. This computer's memory could not be read, so treat this as a rough guide, not a guarantee.`;
+    }
+    return (
+      `It needs at least ${minimum} of memory but this computer has ` +
+      `${formatBytes(total)} in total, so it may fail to load or run very slowly. ` +
+      `It is not recommended for this computer.`
+    );
+  }
   if (total <= 0) {
-    return `It needs at least ${formatBytes(rec.minimumRamBytes)} of memory. This computer's memory could not be read, so treat this as a rough guide, not a guarantee.`;
+    return `It needs at least ${minimum} of memory. This computer's memory could not be read, so treat this as a rough guide, not a guarantee.`;
+  }
+  // Tight by rating, or no room left by the numbers: no headroom claim.
+  if (rec.fitLevel === 'tight' || rec.minimumRamBytes >= total) {
+    return (
+      `It needs at least ${minimum} of memory and this computer has ` +
+      `${formatBytes(total)} in total, leaving little memory for other programs. ` +
+      `This is a rough guide based on memory size only — it is not a speed guarantee.`
+    );
   }
   return (
-    `It needs at least ${formatBytes(rec.minimumRamBytes)} of memory and this computer has ` +
+    `It needs at least ${minimum} of memory and this computer has ` +
     `${formatBytes(total)} in total, leaving headroom for other programs. ` +
     `This is a rough guide based on memory size only — it is not a speed guarantee.`
   );
@@ -398,6 +425,13 @@ export function LocalAiSetup({
                 {runtime.models.map((model) => {
                   const choice = { endpoint: runtime.endpoint, model };
                   const key = choiceKey(choice);
+                  const rec = scan.recommendations.find((item) => item.modelTag === model);
+                  const fitWarning =
+                    rec?.fitLevel === 'insufficient'
+                      ? ` — not recommended for this computer (needs at least ${formatBytes(rec.minimumRamBytes)} of memory)`
+                      : rec?.fitLevel === 'tight'
+                        ? ' — tight fit for this computer'
+                        : '';
                   return (
                     <label key={key}>
                       <input
@@ -409,6 +443,7 @@ export function LocalAiSetup({
                       />{' '}
                       {model}
                       {suggested && choiceKey(suggested) === key ? ' (suggested)' : ''}
+                      {fitWarning}
                     </label>
                   );
                 })}

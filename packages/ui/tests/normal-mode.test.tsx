@@ -70,6 +70,20 @@ test('chat resolution uses a detected installed model and never a hardcoded defa
   assert.equal(resolveChatAi(null, null), null);
 });
 
+test('chat resolution never auto-detects a known-insufficient model; an explicit saved choice still wins', () => {
+  const insufficientOnly = scan({
+    recommendations: [rec('qwen2.5:14b', 'insufficient', 14 * GB)],
+    runtimes: [
+      { endpoint: 'http://127.0.0.1:11434', kind: 'ollama', models: ['qwen2.5:14b'], status: 'available', version: '0.1.0' },
+    ],
+  });
+  assert.equal(resolveChatAi(null, insufficientOnly), null);
+  assert.deepEqual(
+    resolveChatAi({ endpoint: 'http://127.0.0.1:11434', model: 'qwen2.5:14b' }, insufficientOnly),
+    { endpoint: 'http://127.0.0.1:11434', model: 'qwen2.5:14b', source: 'saved' },
+  );
+});
+
 function message(overrides: Partial<ChatMessage>): ChatMessage {
   return {
     id: 1,
