@@ -88,10 +88,12 @@ test('chat resolution never auto-detects a known-insufficient model; an explicit
 function message(overrides: Partial<ChatMessage>): ChatMessage {
   return {
     id: 1,
+    kind: 'knowledge',
     question: 'Synthetic question?',
     state: 'done',
     partial: '',
     result: null,
+    miniResult: null,
     error: '',
     context: [],
     savedNote: false,
@@ -101,6 +103,10 @@ function message(overrides: Partial<ChatMessage>): ChatMessage {
 
 function answered(answer: string): any {
   return { status: 'answered', answer, citations: [], manifest: null };
+}
+
+function miniAnswered(answer: string): any {
+  return { contractVersion: 1, answer, model: 'ANANSI Mini', helpPackVersion: 1 };
 }
 
 test('follow-up context keeps only the last three completed answers', () => {
@@ -123,13 +129,34 @@ test('follow-up context keeps only the last three completed answers', () => {
   assert.deepEqual(followUpContext([message({ id: 9, state: 'stopped' })]), []);
 });
 
-test('chat renders the composer, the persistence policy, and no raw endpoint fields', () => {
+test('follow-up context keeps modes separate', () => {
+  const messages = [
+    message({ id: 1, kind: 'help', question: 'Help?', miniResult: miniAnswered('Help answer.') }),
+    message({ id: 2, kind: 'knowledge', question: 'Saved?', result: answered('Saved answer.') }),
+    message({ id: 3, kind: 'help', question: 'More help?', miniResult: miniAnswered('More help.') }),
+    message({ id: 4, kind: 'help', question: 'Stopped help?', state: 'stopped', miniResult: null }),
+  ];
+  assert.deepEqual(followUpContext(messages, 'help'), [
+    { question: 'Help?', answer: 'Help answer.' },
+    { question: 'More help?', answer: 'More help.' },
+  ]);
+  assert.deepEqual(followUpContext(messages, 'knowledge'), [
+    { question: 'Saved?', answer: 'Saved answer.' },
+  ]);
+  // A help message without a completed Mini answer contributes nothing.
+  assert.deepEqual(followUpContext([message({ id: 5, kind: 'help', miniResult: null })], 'help'), []);
+});
+
+test('chat renders the mode control, the composer, the persistence policy, and no raw endpoint fields', () => {
   const html = renderToStaticMarkup(
     <Chat client={{} as any} workspaceId="ws1" onNavigate={() => {}} />,
   );
+  assert.ok(html.includes('ANANSI help'));
+  assert.ok(html.includes('My knowledge'));
   assert.ok(html.includes('How conversations are kept'));
   assert.ok(html.includes('Start a new conversation (discards this one)'));
-  assert.match(html, /Ask about your saved knowledge/);
+  assert.match(html, /Ask ANANSI Mini for help/);
+  assert.ok(html.includes('Checking ANANSI Mini'));
   assert.doesNotMatch(html, /Local inference endpoint|Installed Ollama model|127\.0\.0\.1|11434/);
 });
 
