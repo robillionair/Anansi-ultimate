@@ -6,7 +6,7 @@ import { Chat, followUpContext, resolveChatAi, type ChatMessage } from '../src/C
 import { AnswerView } from '../src/AnswerView';
 import { Knowledge } from '../src/Knowledge';
 import { CREATE_TASKS, Create } from '../src/Create';
-import { McpView } from '../src/Mcp';
+import { McpView } from '../src/Mcp.tsx';
 
 const GB = 1024 * 1024 * 1024;
 
