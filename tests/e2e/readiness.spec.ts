@@ -22,10 +22,15 @@ async function connect(page:import('@playwright/test').Page){
   await page.goto('/');await page.getByLabel('Local API address').fill(pairing.endpoint);
   await page.getByLabel('Session token').fill(pairing.token);await page.getByRole('button',{name:'Connect to core'}).click();
   await expect(page.getByRole('status')).toHaveText('Connected');
-  await page.getByRole('button',{name:'Connection',exact:true}).click();
+  await page.getByRole('button',{name:'Connection details'}).click();
 }
 test('real browser pairs, refreshes live core, forgets and stores no token',async({page})=>{
-  await connect(page);await expect(page.getByText('ANANSI Ultimate',{exact:true})).toBeVisible();
+  await connect(page);
+  await page.getByRole('button',{name:'Back to workspace setup'}).click();
+  await expect(page.getByRole('heading',{name:'Choose your starting point'})).toBeVisible();
+  await expect(page.getByRole('status')).toHaveText('Connected');
+  await page.getByRole('button',{name:'Connection details'}).click();
+  await expect(page.getByText('ANANSI Ultimate',{exact:true})).toBeVisible();
   await expect(page.locator('dd').filter({hasText:process.platform==='win32'?'windows':process.platform})).toBeVisible();
   const uptime=Number((await page.locator('dd').nth(3).innerText()).replace(' ms',''));
   await page.getByRole('button',{name:'Check again'}).click();await expect.poll(async()=>Number((await page.locator('dd').nth(3).innerText()).replace(' ms',''))).toBeGreaterThan(uptime);
