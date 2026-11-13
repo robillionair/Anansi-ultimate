@@ -175,8 +175,42 @@ changes.
   172 passed, 5 failed (all environmental), 1 skipped. The initial
   artifacts failure is retained in `logs/e2e-full-battery.log`;
   the rerun does not erase it.
+- Final-tip battery (supersedes the accounting above): the full
+  adapted canonical battery (same 87 spec files, same 3 reviewer
+  diagnostics excluded) was re-run in four chunks on the exact
+  final tip `cadb630`, each chunk completing on its first attempt
+  after the environment recovered (see the environmental note
+  below): **172 passed, 5 failed, 1 skipped, 178 total**, 19.3
+  minutes combined (chunk1 33 passed; chunk2 45 passed, 1 skipped,
+  2 failed; chunk3 42 passed, 2 failed; chunk4 52 passed,
+  1 failed). The 5 failures are exactly the five environmental
+  failures recorded in §2.5–§2.6, with identical signatures:
+  `larp-all-six-cinematic`, `larp-entity`, `larp-navigation`,
+  `larp-somnia` (all `locator.click` 8000 ms timeouts on resolved
+  dock buttons — the RAF-starvation stall under software
+  rendering), and `search.spec.ts` (`.index-status` never reaches
+  "Indexed 1" — no live `all-minilm:22m` embedding runtime on this
+  VM). The skip is the standing demo-profile gate
+  (`larp-demo-startup.spec.ts`, `ANANSI_DEMO_TEST` unset). The
+  checkpoint is therefore NOT passed as a whole: the LARP
+  performance requirement (GPU-accelerated rendering for the heavy
+  3D/entity views) and the live-embedding requirement remain open
+  and unresolved on Linux, owned by the Windows rerun. Chunk logs:
+  `logs/final-tip-chunks/chunk1..4.log`.
+- Environmental note (disclosure, not a test result): the first
+  final-tip run died 41 tests in when the sandbox began refusing
+  `write()` syscalls with EPERM (Vite temp-config writes, lease
+  writes, `cp`/`sed` — caught red-handed by an instrumented lease
+  wrapper at 16:11 CET; 159 consecutive chunk attempts then
+  produced 0-byte logs over 16 minutes). A runtime VM replacement
+  at ~16:29 CET cleared the fault; a single-spec probe passed
+  cleanly, and the chunked battery above ran immediately after.
+  No test, spec, or product file was modified to work around the
+  fault; the chunked runner and its lease-compatible wrapper live
+  outside the repo. The partial 41-test log is retained as
+  `logs/e2e-final-tip-battery.log`.
 - Static: `tsc` 0 errors; contracts `--check` exit 0; docs
-  validation PASS (417 files); node suite 69/70 (sole failure the
+  validation PASS (418 files); node suite 69/70 (sole failure the
   pre-existing Windows-only MSVC installer test, no PowerShell on
   Linux).
 - UI suite: 379/379 (377 at the accepted runtime + 2 new).
