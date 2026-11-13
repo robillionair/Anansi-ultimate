@@ -68,7 +68,12 @@ test('artifact registry: project -> v1 -> v2 -> inspect both -> archive/restore 
     await expect(page.getByRole('button', { name: 'Refresh workspaces' })).toBeEnabled();
     await page.getByLabel('Existing workspace').selectOption(workspaceId);
     await page.getByRole('button', { name: 'Open workspace', exact: true }).click();
-    await expect(page.getByRole('heading', { level: 1, name: 'Registry Workspace' })).toBeVisible();
+    // Advanced landing: the Dashboard, with the workspace name and ID
+    // in its overview region. The workspace-name h1 belongs to the
+    // workspace view itself, not the landing.
+    await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible();
+    await expect(page.locator('.workspace-id code')).toHaveText(workspaceId);
+    await expect(page.getByRole('region', { name: 'Workspace overview' }).getByText('Registry Workspace')).toBeVisible();
   }
 
   try {
