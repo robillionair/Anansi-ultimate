@@ -19,6 +19,23 @@ export function choiceKey(choice: LocalAiChoice): string {
   return `${choice.endpoint}\n${choice.model}`;
 }
 
+/** Generation guard for probes and checks. Every probe/check
+ *  takes a generation number; a response whose generation is
+ *  no longer current is superseded and must be ignored, so a
+ *  slow reply can never overwrite newer results. */
+export function createProbeGuard() {
+  let current = 0;
+  return {
+    next(): number {
+      current += 1;
+      return current;
+    },
+    isCurrent(generation: number): boolean {
+      return generation === current;
+    },
+  };
+}
+
 /** Free-disk warning threshold. A UI-only judgment, not a
  *  measured model requirement: below this, a model download
  *  may not fit. It warns; it never blocks. */
@@ -153,19 +170,19 @@ export function LocalAiSetup({
   const [saveBusy, setSaveBusy] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [clearBusy, setClearBusy] = useState(false);
-  const probeGeneration = useRef(0);
+  const probeGuard = useRef(createProbeGuard());
 
   // Every probe/check carries a generation number. A response
   // from an older generation is ignored, so a slow reply can
   // never overwrite newer results (stale/superseded safety).
   async function probe(endpoints: string[]) {
-    const generation = ++probeGeneration.current;
+    const generation = probeGuard.current.next();
     setBusy(true);
     setError('');
     setCheck(null);
     try {
       const res = await client.aiDiscovery(endpoints.length ? endpoints : undefined);
-      if (probeGeneration.current !== generation) return;
+      if (!probeGuard.current.isCurrent(generation)) return;
       setScan(res);
       const installed = installedChoices(res);
       setSelection((prev) => {
@@ -175,11 +192,11 @@ export function LocalAiSetup({
         return suggestInstalledChoice(res);
       });
     } catch (e) {
-      if (probeGeneration.current === generation) {
+      if (probeGuard.current.isCurrent(generation)) {
         setError(e instanceof Error ? e.message : 'Unable to inspect this computer.');
       }
     } finally {
-      if (probeGeneration.current === generation) setBusy(false);
+      if (probeGuard.current.isCurrent(generation)) setBusy(false);
     }
   }
 
@@ -192,12 +209,12 @@ export function LocalAiSetup({
 
   async function checkConnection() {
     if (!selection) return;
-    const generation = ++probeGeneration.current;
+    const generation = probeGuard.current.next();
     const key = choiceKey(selection);
     setCheckBusy(true);
     try {
       const res = await client.aiDiscovery([selection.endpoint]);
-      if (probeGeneration.current !== generation) return;
+      if (!probeGuard.current.isCurrent(generation)) return;
       const runtime = res.runtimes.find((item) => item.endpoint === selection.endpoint);
       if (runtime?.status === 'available' && runtime.models.includes(selection.model)) {
         setCheck({
@@ -219,7 +236,7 @@ export function LocalAiSetup({
         });
       }
     } catch (e) {
-      if (probeGeneration.current === generation) {
+      if (probeGuard.current.isCurrent(generation)) {
         setCheck({
           key,
           ok: false,
@@ -227,7 +244,7 @@ export function LocalAiSetup({
         });
       }
     } finally {
-      if (probeGeneration.current === generation) setCheckBusy(false);
+      if (probeGuard.current.isCurrent(generation)) setCheckBusy(false);
     }
   }
 
