@@ -235,6 +235,11 @@ test('normal journey: choose AI, grounded chat, knowledge, create, restart', asy
     await page.getByLabel('Your message').fill('What else does the charter say?');
     await page.getByRole('button', { name: 'Send' }).click();
     await expect(page.getByRole('button', { name: 'Stop' })).toBeVisible();
+    // Wait until the fake is actually holding a generation
+    // request, so Stop cancels in-flight inference rather than
+    // racing retrieval (which can cancel before any generation
+    // request arrives). Polls the gate the fake arms; no sleep.
+    await expect.poll(() => gate.release !== null).toBe(true);
     await page.getByRole('button', { name: 'Stop' }).click();
     const thirdTurn = page.locator('.chat-turn').nth(2);
     await expect(thirdTurn).toContainText('Answer stopped before it finished. Nothing from the partial answer was kept.');
