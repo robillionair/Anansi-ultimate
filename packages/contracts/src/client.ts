@@ -78,7 +78,7 @@ export interface Client {
   listWorkspaces(): Promise<WorkspaceList>;
   createWorkspace(name: string): Promise<WorkspaceDetails>;
   openWorkspace(id: string): Promise<WorkspaceDetails>;
-  updateSettings(id: string, reducedMotion: boolean, preferences?: {intent?:Intent;onboardingComplete?:boolean;localAi?:LocalAiChoice|null}): Promise<WorkspaceDetails>;
+  updateSettings(id: string, reducedMotion: boolean, preferences?: {intent?:Intent;onboardingComplete?:boolean;localAi?:LocalAiChoice|null;uiMode?:string|null}): Promise<WorkspaceDetails>;
   aiDiscovery(customEndpoints?: string[]): Promise<AiDiscoveryResponse>;
   askAnansi(workspaceId: string, prompt: string, options?: { runtimeEndpoint?: string; modelTag?: string; embeddingModel?: string; maxEvidenceItems?: number; conversationContext?: ConversationTurn[] }): Promise<AskResponse>;
   hybridSearch(workspaceId: string, options?: { query?: string; model?: string; endpoint?: string; limit?: number; lexicalWeight?: number; semanticWeight?: number; rrfK?: number; kind?: string; includeArchived?: boolean; includeExpired?: boolean }): Promise<HybridSearchResponse>;

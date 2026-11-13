@@ -212,7 +212,7 @@ fn copy_fixture(source: &std::path::Path, target: &std::path::Path) {
 fn rewind_to_legacy_8(root: &std::path::Path) {
     let db = rusqlite::Connection::open(root.join(DATABASE_NAME)).unwrap();
     db.execute_batch(
-        "PRAGMA wal_checkpoint(TRUNCATE); DROP TABLE artifact_versions; ALTER TABLE workspace_settings DROP COLUMN local_ai_endpoint; ALTER TABLE workspace_settings DROP COLUMN local_ai_model; \
+        "PRAGMA wal_checkpoint(TRUNCATE); DROP TABLE artifact_versions; ALTER TABLE workspace_settings DROP COLUMN local_ai_endpoint; ALTER TABLE workspace_settings DROP COLUMN local_ai_model; ALTER TABLE workspace_settings DROP COLUMN ui_mode; \
          PRAGMA user_version=8; PRAGMA wal_checkpoint(TRUNCATE);",
     )
     .unwrap();
@@ -299,7 +299,7 @@ fn crash_matrix(
         let committed = !case.starts_with("seal/") || case.ends_with("PostSwitch");
         // A pre-switch crash retains the starting schema
         // exactly; a committed generation change lands on the
-        // ladder's sealed version (9 from a legacy start, 12
+        // ladder's sealed version (9 from a legacy start, 13
         // from a current one — the counter never moves
         // backwards). The vault's own tables appear exactly
         // when a generation change commits, never before it.
@@ -396,12 +396,13 @@ fn deterministic_process_crash_cutover_and_rollback_matrix() {
 }
 
 #[test]
-fn deterministic_process_crash_matrix_on_schema_12() {
-    // The current ladder: a schema-12 workspace (local-AI
-    // settings) sealing at schema 12 — the vault applies its
-    // tables without moving the counter backwards — with the
-    // workspace's artifact data preserved across every crash
-    // boundary, committed or not.
+fn deterministic_process_crash_matrix_on_schema_13() {
+    // The current ladder: a schema-13 workspace
+    // (interface-mode settings) sealing at schema 13 — the
+    // vault applies its tables without moving the counter
+    // backwards — with the workspace's artifact data
+    // preserved across every crash boundary, committed or
+    // not.
     let _serial = SERIAL.lock().unwrap();
     let f = fixture(&["note", "project"]);
     let core = Core::with_storage_root(f.root.clone());
@@ -430,7 +431,7 @@ fn deterministic_process_crash_matrix_on_schema_12() {
     let artifacts = artifact_rows(&db);
     assert_eq!(artifacts.len(), 1);
     drop(db);
-    crash_matrix(&f, 12, 12, Some(&artifacts));
+    crash_matrix(&f, 13, 13, Some(&artifacts));
 }
 struct Fixture {
     _temp: tempfile::TempDir,
@@ -585,7 +586,7 @@ fn acknowledgement_and_stale_backup_refuse_activation() {
     assert_eq!(
         db.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))
             .unwrap(),
-        12
+        13
     );
     assert_eq!(
         db.query_row("SELECT count(*) FROM memories", [], |r| r.get::<_, i64>(0))
@@ -682,7 +683,7 @@ fn canonical_history_graph_epoch_rotation_and_explicit_rollback() {
             0
         );
     }
-    // Sealing a current workspace keeps schema 12: since M6
+    // Sealing a current workspace keeps schema 13: since M6
     // Slice 1 the workspace chain owns the current version
     // and the vault applies its tables at the current version
     // without moving the counter backwards
@@ -692,7 +693,7 @@ fn canonical_history_graph_epoch_rotation_and_explicit_rollback() {
     assert_eq!(
         db.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))
             .unwrap(),
-        12
+        13
     );
     let invalid_switch = db.unchecked_transaction().unwrap();
     invalid_switch

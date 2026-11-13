@@ -3888,7 +3888,7 @@ fn review_real_schema10_archive_restores_to_schema11() {
     let schema: i64 = db
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .unwrap();
-    assert_eq!(schema, 12);
+    assert_eq!(schema, 13);
     drop(db);
     let repeated = core.job_command("restore", request).unwrap_err();
     assert_eq!(repeated.code, anansi_core::ErrorCode::RevisionConflict);

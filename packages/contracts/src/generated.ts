@@ -8093,6 +8093,13 @@ export interface UpdateSettingsRequest {
   localAi?: LocalAiChoice | null;
   onboardingComplete?: boolean | null;
   reducedMotion: boolean;
+  /**
+   * Interface mode preference: `"normal"` or
+   * `"advanced"`. Same tri-state discipline as
+   * `local_ai`: absent = unchanged, null = clear
+   * (back to Normal), a string = set.
+   */
+  uiMode?: string | null;
 }
 /**
  * A local-AI choice as submitted by the guided setup:
@@ -8188,6 +8195,15 @@ export interface WorkspaceSettings {
   localAiModel?: string | null;
   onboardingComplete: boolean;
   reducedMotion: boolean;
+  /**
+   * Interface mode for this workspace (schema 13):
+   * `"normal"` (default) or `"advanced"`. `None`
+   * means unset and behaves as Normal. Any other
+   * stored value fails closed to Normal in the UI;
+   * the backend only ever writes the two values
+   * (or NULL on clear).
+   */
+  uiMode?: string | null;
 }
 export interface Workspace {
   id: string;

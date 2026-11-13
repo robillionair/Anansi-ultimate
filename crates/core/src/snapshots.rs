@@ -484,6 +484,7 @@ const VAULT_SCHEMA_9: &str = include_str!("../migrations/0009_vault.sql");
 const ARTIFACTS_SCHEMA_10: &str = include_str!("../migrations/0010_artifacts.sql");
 const LINEAGE_SCHEMA_11: &str = include_str!("../migrations/0011_restore_lineage.sql");
 const LOCAL_AI_SCHEMA_12: &str = include_str!("../migrations/0012_local_ai.sql");
+const UI_MODE_SCHEMA_13: &str = include_str!("../migrations/0013_ui_mode.sql");
 
 fn in_memory_schema(ddl: &[&str]) -> Result<Connection, CommandError> {
     let db = Connection::open_in_memory().map_err(|_| invalid())?;
@@ -528,6 +529,7 @@ fn embeddings_fingerprint(db: &Connection) -> Result<String, CommandError> {
 /// recognised exactly - built from the same DDL the runtime
 /// executes - never ignored wholesale.
 struct SchemaGroups {
+    core13: std::collections::BTreeMap<String, SchemaRow>,
     core12: std::collections::BTreeMap<String, SchemaRow>,
     core11: std::collections::BTreeMap<String, SchemaRow>,
     core10: std::collections::BTreeMap<String, SchemaRow>,
@@ -539,7 +541,8 @@ struct SchemaGroups {
 }
 
 fn schema_groups() -> Result<SchemaGroups, CommandError> {
-    let core12 = schema_objects(&in_memory_schema(&[crate::storage::CURRENT_SCHEMA])?)?;
+    let core13 = schema_objects(&in_memory_schema(&[crate::storage::CURRENT_SCHEMA])?)?;
+    let core12 = schema_objects(&in_memory_schema(&[crate::storage::SCHEMA_12])?)?;
     let core11 = schema_objects(&in_memory_schema(&[crate::storage::SCHEMA_11])?)?;
     let core10 = schema_objects(&in_memory_schema(&[crate::storage::SCHEMA_10])?)?;
     let core8 = schema_objects(&in_memory_schema(&[LEGACY_SCHEMA_8])?)?;
@@ -554,6 +557,7 @@ fn schema_groups() -> Result<SchemaGroups, CommandError> {
     let embeddings_fingerprint = embeddings_fingerprint(&emb_db)?;
     let embeddings = schema_objects(&emb_db)?;
     Ok(SchemaGroups {
+        core13,
         core12,
         core11,
         core10,
@@ -633,6 +637,8 @@ fn migrate_staging_catalog(path: &Path) -> Result<(), CommandError> {
     tx.execute_batch(LINEAGE_SCHEMA_11).map_err(|_| invalid())?;
     tx.execute_batch(LOCAL_AI_SCHEMA_12)
         .map_err(|_| invalid())?;
+    tx.execute_batch(UI_MODE_SCHEMA_13)
+        .map_err(|_| invalid())?;
     tx.pragma_update(None, "user_version", SCHEMA_VERSION)
         .map_err(|_| invalid())?;
     tx.commit().map_err(|_| invalid())?;
@@ -640,9 +646,9 @@ fn migrate_staging_catalog(path: &Path) -> Result<(), CommandError> {
 }
 
 /// Migrate an isolated staging catalog from schema 10 to
-/// current: the lineage and local-AI steps are still
-/// missing, since the artifact registry is already
-/// present. Same call discipline as
+/// current: the lineage, local-AI, and interface-mode
+/// steps are still missing, since the artifact registry
+/// is already present. Same call discipline as
 /// migrate_staging_catalog.
 fn migrate_staging_catalog_10_to_current(path: &Path) -> Result<(), CommandError> {
     let mut connection = Connection::open(path).map_err(|_| invalid())?;
@@ -653,6 +659,8 @@ fn migrate_staging_catalog_10_to_current(path: &Path) -> Result<(), CommandError
     tx.execute_batch(LINEAGE_SCHEMA_11).map_err(|_| invalid())?;
     tx.execute_batch(LOCAL_AI_SCHEMA_12)
         .map_err(|_| invalid())?;
+    tx.execute_batch(UI_MODE_SCHEMA_13)
+        .map_err(|_| invalid())?;
     tx.pragma_update(None, "user_version", SCHEMA_VERSION)
         .map_err(|_| invalid())?;
     tx.commit().map_err(|_| invalid())?;
@@ -660,8 +668,8 @@ fn migrate_staging_catalog_10_to_current(path: &Path) -> Result<(), CommandError
 }
 
 /// Migrate an isolated staging catalog from schema 11 to
-/// current: only the local-AI settings step is still
-/// missing. Same call discipline as
+/// current: the local-AI settings and interface-mode
+/// steps are still missing. Same call discipline as
 /// migrate_staging_catalog.
 fn migrate_staging_catalog_11_to_current(path: &Path) -> Result<(), CommandError> {
     let mut connection = Connection::open(path).map_err(|_| invalid())?;
@@ -670,6 +678,26 @@ fn migrate_staging_catalog_11_to_current(path: &Path) -> Result<(), CommandError
         .map_err(|_| invalid())?;
     let tx = connection.transaction().map_err(|_| invalid())?;
     tx.execute_batch(LOCAL_AI_SCHEMA_12)
+        .map_err(|_| invalid())?;
+    tx.execute_batch(UI_MODE_SCHEMA_13)
+        .map_err(|_| invalid())?;
+    tx.pragma_update(None, "user_version", SCHEMA_VERSION)
+        .map_err(|_| invalid())?;
+    tx.commit().map_err(|_| invalid())?;
+    Ok(())
+}
+
+/// Migrate an isolated staging catalog from schema 12 to
+/// current: only the interface-mode settings step is
+/// still missing. Same call discipline as
+/// migrate_staging_catalog.
+fn migrate_staging_catalog_12_to_current(path: &Path) -> Result<(), CommandError> {
+    let mut connection = Connection::open(path).map_err(|_| invalid())?;
+    connection
+        .execute_batch("PRAGMA trusted_schema=OFF;")
+        .map_err(|_| invalid())?;
+    let tx = connection.transaction().map_err(|_| invalid())?;
+    tx.execute_batch(UI_MODE_SCHEMA_13)
         .map_err(|_| invalid())?;
     tx.pragma_update(None, "user_version", SCHEMA_VERSION)
         .map_err(|_| invalid())?;
@@ -826,7 +854,7 @@ impl Storage {
             crate::backup::MAX_MANIFEST_BYTES,
         )?)
         .map_err(|_| invalid())?;
-        if !matches!(info.schema_version, 8 | 9 | 10 | 11 | SCHEMA_VERSION)
+        if !matches!(info.schema_version, 8 | 9 | 10 | 11 | 12 | SCHEMA_VERSION)
             || info.workspaces.is_empty()
             || info.workspaces.len() > MAX_RECORDS as usize
             || !info.workspaces.contains(&checked.manifest.workspace_id)
@@ -907,7 +935,27 @@ impl Storage {
                 if actual_version != SCHEMA_VERSION {
                     return Err(invalid());
                 }
+                check_schema(&db, &groups, &groups.core13, &optional_current)?;
+            }
+            12 => {
+                // Bounded legacy path for the previous
+                // schema: the declared version must agree
+                // with the catalog, the v12 structure
+                // must be exact, and only then is the
+                // isolated staging copy migrated
+                // (interface-mode settings step only) -
+                // the package itself is never modified.
+                if actual_version != info.schema_version {
+                    return Err(invalid());
+                }
                 check_schema(&db, &groups, &groups.core12, &optional_current)?;
+                drop(db);
+                migrate_staging_catalog_12_to_current(&temporary.root.join("catalog.sqlite3"))?;
+                db = open_catalog(&temporary.root)?;
+                if catalog_version(&db)? != SCHEMA_VERSION {
+                    return Err(invalid());
+                }
+                check_schema(&db, &groups, &groups.core13, &optional_current)?;
             }
             11 => {
                 // Bounded legacy path for the previous
@@ -915,8 +963,8 @@ impl Storage {
                 // with the catalog, the v11 structure
                 // must be exact, and only then is the
                 // isolated staging copy migrated (local-AI
-                // settings step only) - the package itself
-                // is never modified.
+                // settings and interface-mode steps) - the
+                // package itself is never modified.
                 if actual_version != info.schema_version {
                     return Err(invalid());
                 }
@@ -927,16 +975,16 @@ impl Storage {
                 if catalog_version(&db)? != SCHEMA_VERSION {
                     return Err(invalid());
                 }
-                check_schema(&db, &groups, &groups.core12, &optional_current)?;
+                check_schema(&db, &groups, &groups.core13, &optional_current)?;
             }
             10 => {
                 // Bounded legacy path for the previous
                 // schema: the declared version must agree
                 // with the catalog, the v10 structure
                 // must be exact, and only then is the
-                // isolated staging copy migrated (lineage
-                // and local-AI steps) - the package itself
-                // is never modified. Its single-hop origins
+                // isolated staging copy migrated (lineage,
+                // local-AI, and interface-mode steps) - the
+                // package itself is never modified. Its single-hop origins
                 // rows validate exactly as before.
                 if actual_version != info.schema_version {
                     return Err(invalid());
@@ -948,7 +996,7 @@ impl Storage {
                 if catalog_version(&db)? != SCHEMA_VERSION {
                     return Err(invalid());
                 }
-                check_schema(&db, &groups, &groups.core12, &optional_current)?;
+                check_schema(&db, &groups, &groups.core13, &optional_current)?;
             }
             8 | 9 => {
                 // Bounded legacy path: the declared version
@@ -980,7 +1028,7 @@ impl Storage {
                 if catalog_version(&db)? != SCHEMA_VERSION {
                     return Err(invalid());
                 }
-                check_schema(&db, &groups, &groups.core12, &optional_current)?;
+                check_schema(&db, &groups, &groups.core13, &optional_current)?;
             }
             _ => return Err(invalid()),
         }
@@ -1577,17 +1625,21 @@ mod tests {
     }
 
     #[test]
-    fn schema_groups_differ_only_on_lineage_key_and_local_ai_columns() {
+    fn schema_groups_differ_only_on_lineage_key_and_local_ai_and_ui_mode_columns() {
         let groups = schema_groups().unwrap();
         let optional = [&groups.vault, &groups.fts, &groups.embeddings];
         let v10 = in_memory_schema(&[crate::storage::SCHEMA_10]).unwrap();
         let v11 = in_memory_schema(&[crate::storage::SCHEMA_11]).unwrap();
+        let v12 = in_memory_schema(&[crate::storage::SCHEMA_12]).unwrap();
         let current = in_memory_schema(&[crate::storage::CURRENT_SCHEMA]).unwrap();
         assert!(check_schema(&v10, &groups, &groups.core10, &optional).is_ok());
         assert!(check_schema(&v10, &groups, &groups.core11, &optional).is_err());
         assert!(check_schema(&v11, &groups, &groups.core11, &optional).is_ok());
         assert!(check_schema(&v11, &groups, &groups.core12, &optional).is_err());
-        assert!(check_schema(&current, &groups, &groups.core12, &optional).is_ok());
+        assert!(check_schema(&v12, &groups, &groups.core12, &optional).is_ok());
+        assert!(check_schema(&v12, &groups, &groups.core13, &optional).is_err());
+        assert!(check_schema(&current, &groups, &groups.core13, &optional).is_ok());
+        assert!(check_schema(&current, &groups, &groups.core12, &optional).is_err());
         assert!(check_schema(&current, &groups, &groups.core11, &optional).is_err());
         assert!(check_schema(&current, &groups, &groups.core10, &optional).is_err());
         // The v10 -> v11 difference is exactly the restore_origins key.
@@ -1615,6 +1667,17 @@ mod tests {
                 .iter()
                 .filter(|(name, _)| *name != "workspace_settings")
                 .all(|(name, def)| groups.core12.get(name) == Some(def))
+        );
+        // The v12 -> v13 difference is exactly the same row, for the
+        // same reason: the single ui_mode column.
+        let v13_settings = groups.core13.get("workspace_settings").unwrap();
+        assert_ne!(v12_settings, v13_settings);
+        assert!(
+            groups
+                .core12
+                .iter()
+                .filter(|(name, _)| *name != "workspace_settings")
+                .all(|(name, def)| groups.core13.get(name) == Some(def))
         );
     }
 

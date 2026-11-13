@@ -49,6 +49,12 @@ pub struct UpdateSettingsRequest {
     /// serde collapses both to `None` here.
     #[serde(default)]
     pub local_ai: Option<crate::settings::LocalAiChoice>,
+    /// Interface mode preference: `"normal"` or
+    /// `"advanced"`. Same tri-state discipline as
+    /// `local_ai`: absent = unchanged, null = clear
+    /// (back to Normal), a string = set.
+    #[serde(default)]
+    pub ui_mode: Option<String>,
 }
 fn input<T: DeserializeOwned>(value: serde_json::Value) -> Result<T, CommandError> {
     if value
@@ -129,6 +135,19 @@ pub(crate) fn validate_local_ai(
     }
     Ok(())
 }
+/// Validate an interface-mode value before any write.
+/// Only the two known modes may be stored; anything
+/// else is rejected rather than stored and failed
+/// closed later.
+pub(crate) fn validate_ui_mode(mode: &str) -> Result<(), CommandError> {
+    if mode != "normal" && mode != "advanced" {
+        return Err(CommandError::new(
+            ErrorCode::InvalidRequest,
+            "Interface mode must be \"normal\" or \"advanced\".",
+        ));
+    }
+    Ok(())
+}
 impl Core {
     pub fn workspace_command(
         &self,
@@ -167,12 +186,19 @@ impl Core {
                 if let Some(Some(choice)) = &local_ai {
                     validate_local_ai(choice)?;
                 }
+                // Tri-state interface-mode update, same
+                // discipline as the local-AI choice.
+                let ui_mode = value.get("uiMode").map(|_| request.ui_mode.clone());
+                if let Some(Some(mode)) = &ui_mode {
+                    validate_ui_mode(mode)?;
+                }
                 serde_json::to_value(self.storage()?.update_preferences(
                     &request.id,
                     request.reduced_motion,
                     request.intent,
                     request.onboarding_complete,
                     local_ai,
+                    ui_mode,
                 )?)
                 .map_err(|_| crate::storage::unavailable())
             }

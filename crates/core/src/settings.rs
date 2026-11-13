@@ -14,6 +14,14 @@ pub struct WorkspaceSettings {
     pub local_ai_endpoint: Option<String>,
     #[serde(default)]
     pub local_ai_model: Option<String>,
+    /// Interface mode for this workspace (schema 13):
+    /// `"normal"` (default) or `"advanced"`. `None`
+    /// means unset and behaves as Normal. Any other
+    /// stored value fails closed to Normal in the UI;
+    /// the backend only ever writes the two values
+    /// (or NULL on clear).
+    #[serde(default)]
+    pub ui_mode: Option<String>,
 }
 
 /// A local-AI choice as submitted by the guided setup:

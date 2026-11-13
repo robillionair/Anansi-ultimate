@@ -416,7 +416,7 @@ fn failed_v1_forward_migration_rolls_back_and_keeps_original_rows_and_version() 
         let connection = rusqlite::Connection::open(&file).unwrap();
         connection
             .execute_batch(
-                "ALTER TABLE workspace_settings DROP COLUMN intent; ALTER TABLE workspace_settings DROP COLUMN local_ai_endpoint; ALTER TABLE workspace_settings DROP COLUMN local_ai_model; DROP TABLE IF EXISTS jobs; DROP TABLE IF EXISTS backup_schedules; DROP TABLE IF EXISTS restore_origins; DROP TABLE IF EXISTS backup_uploads; DROP TABLE IF EXISTS artifact_versions; PRAGMA user_version=1;",
+                "ALTER TABLE workspace_settings DROP COLUMN intent; ALTER TABLE workspace_settings DROP COLUMN local_ai_endpoint; ALTER TABLE workspace_settings DROP COLUMN local_ai_model; ALTER TABLE workspace_settings DROP COLUMN ui_mode; DROP TABLE IF EXISTS jobs; DROP TABLE IF EXISTS backup_schedules; DROP TABLE IF EXISTS restore_origins; DROP TABLE IF EXISTS backup_uploads; DROP TABLE IF EXISTS artifact_versions; PRAGMA user_version=1;",
             )
             .unwrap();
     }
@@ -552,7 +552,7 @@ fn v11_migration_preserves_settings_and_local_ai_fields_start_unset() {
     }
     private_permissions(&file, false, false).unwrap();
     let opened = storage.open(&"a".repeat(32)).unwrap();
-    assert_eq!(opened.schema_version, 12);
+    assert_eq!(opened.schema_version, 13);
     assert_eq!(opened.workspace.name, "Original");
     assert!(opened.settings.reduced_motion);
     assert_eq!(
@@ -562,11 +562,12 @@ fn v11_migration_preserves_settings_and_local_ai_fields_start_unset() {
     assert!(opened.settings.onboarding_complete);
     assert_eq!(opened.settings.local_ai_endpoint, None);
     assert_eq!(opened.settings.local_ai_model, None);
+    assert_eq!(opened.settings.ui_mode, None);
     let version: i64 = rusqlite::Connection::open(&file)
         .unwrap()
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .unwrap();
-    assert_eq!(version, 12);
+    assert_eq!(version, 13);
 }
 
 #[test]
@@ -639,4 +640,56 @@ fn local_ai_choice_save_reopen_clear_and_validation() {
         .unwrap();
     assert!(cleared["settings"]["localAiEndpoint"].is_null());
     assert!(cleared["settings"]["localAiModel"].is_null());
+}
+
+#[test]
+fn ui_mode_save_reopen_clear_and_validation() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("storage");
+    let core = Core::with_storage_root(root.clone());
+    let original = create(&core, "Interface Mode");
+    assert_eq!(original.settings.ui_mode, None);
+    // Set Advanced through the settings command.
+    let saved = core
+        .workspace_command(
+            "settings",
+            json!({"contractVersion":1,"id":original.workspace.id,"reducedMotion":false,"uiMode":"advanced"}),
+        )
+        .unwrap();
+    assert_eq!(saved["settings"]["uiMode"], "advanced");
+    // Unknown values are rejected and the saved mode is untouched.
+    for bad in ["", "detailed", "ADVANCED", "normal "] {
+        let rejected = core.workspace_command(
+            "settings",
+            json!({"contractVersion":1,"id":original.workspace.id,"reducedMotion":false,"uiMode":bad}),
+        );
+        assert!(rejected.is_err(), "mode {bad:?} must be rejected");
+        assert_eq!(rejected.unwrap_err().code, ErrorCode::InvalidRequest);
+    }
+    // An unrelated settings update (no uiMode field) preserves the mode.
+    let kept = core
+        .workspace_command(
+            "settings",
+            json!({"contractVersion":1,"id":original.workspace.id,"reducedMotion":true}),
+        )
+        .unwrap();
+    assert_eq!(kept["settings"]["uiMode"], "advanced");
+    // Restart preserves the mode.
+    drop(core);
+    let restarted = Core::with_storage_root(root);
+    let opened = restarted
+        .workspace_command(
+            "open",
+            json!({"contractVersion":1,"id":original.workspace.id}),
+        )
+        .unwrap();
+    assert_eq!(opened["settings"]["uiMode"], "advanced");
+    // Explicit null clears back to unset (Normal).
+    let cleared = restarted
+        .workspace_command(
+            "settings",
+            json!({"contractVersion":1,"id":original.workspace.id,"reducedMotion":true,"uiMode":null}),
+        )
+        .unwrap();
+    assert!(cleared["settings"]["uiMode"].is_null());
 }

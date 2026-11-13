@@ -28888,6 +28888,14 @@
       },
       "reducedMotion": {
         "type": "boolean"
+      },
+      "uiMode": {
+        "default": null,
+        "description": "Interface mode preference: `\"normal\"` or\n`\"advanced\"`. Same tri-state discipline as\n`local_ai`: absent = unchanged, null = clear\n(back to Normal), a string = set.",
+        "type": [
+          "string",
+          "null"
+        ]
       }
     },
     "required": [
@@ -29341,6 +29349,14 @@
           },
           "reducedMotion": {
             "type": "boolean"
+          },
+          "uiMode": {
+            "default": null,
+            "description": "Interface mode for this workspace (schema 13):\n`\"normal\"` (default) or `\"advanced\"`. `None`\nmeans unset and behaves as Normal. Any other\nstored value fails closed to Normal in the UI;\nthe backend only ever writes the two values\n(or NULL on clear).",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [

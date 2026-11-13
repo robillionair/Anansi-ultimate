@@ -26,7 +26,7 @@ fn real_catalog_snapshot_restores_settings_history_edges_and_preserves_originals
     let core = Core::with_storage_root(root.clone());
     let w = workspace(&core, "Backup source");
     let other = workspace(&core, "Must remain absent");
-    core.workspace_command("settings",json!({"contractVersion":1,"id":w,"reducedMotion":true,"intent":"build_application","onboardingComplete":true,"localAi":{"endpoint":"http://127.0.0.1:11434","model":"qwen2.5:7b"}})).unwrap();
+    core.workspace_command("settings",json!({"contractVersion":1,"id":w,"reducedMotion":true,"intent":"build_application","onboardingComplete":true,"localAi":{"endpoint":"http://127.0.0.1:11434","model":"qwen2.5:7b"},"uiMode":"advanced"})).unwrap();
     core.memory_command("create",json!({"contractVersion":1,"workspaceId":other,"draft":{"title":"Other secret","body":"excluded bytes"}})).unwrap();
     let first=core.memory_command("create",json!({"contractVersion":1,"workspaceId":w,"kind":"note","draft":{"title":"Snapshot note","body":"first revision"}})).unwrap();
     let next=core.memory_command("revise",json!({"contractVersion":1,"workspaceId":w,"id":first["memory"]["id"],"expectedRevision":first["memory"]["revisionId"],"draft":{"title":"Snapshot note","body":"second revision"},"lifecycle":{"state":"confirmed","confirmed":true}})).unwrap();
@@ -94,6 +94,7 @@ fn real_catalog_snapshot_restores_settings_history_edges_and_preserves_originals
     assert_eq!(settings["settings"]["reducedMotion"], true);
     assert_eq!(settings["settings"]["localAiEndpoint"], "http://127.0.0.1:11434");
     assert_eq!(settings["settings"]["localAiModel"], "qwen2.5:7b");
+    assert_eq!(settings["settings"]["uiMode"], "advanced");
     let list = reopen
         .memory_command(
             "list",
