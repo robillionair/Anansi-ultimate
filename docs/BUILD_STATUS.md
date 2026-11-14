@@ -2131,3 +2131,7 @@ Runtime 7e3b8882: CHANGES REQUIRED. Original Mini tests 11/11; independent trust
 ### 2026-11-14 — Mini A repair focused Windows review
 Runtime f3d7147d: original MA-W01/MA-W02 probes pass unchanged. Mini Rust 14/14 (real-assets positive not exercised), UI 380/380, asset/packaging tests 14/14, TSC/docs clean. New MA-W03 packaging trust probe reproduces false acceptance; CHANGES REQUIRED. Native packaged startup/Job Object/installer qualification held. [Review](reviews/windows-mini-a-repair-2026-11-14.md).
 
+
+### 2026-11-14 — Mini packaging trust verified; Windows integration corrected
+Incoming 0737d280: MA-W03 closed by unchanged probe + packaging/drift 14/14 and real Windows staging/tamper refusal. Real Windows compile exposed missing Manager import and unsafe setup env mutation; final safe fix 337521956 uses the existing executable-relative resource fallback matching pinned Tauri. Candidate SHA f36bd2288271c466fd0bfcffadecc4c0644af9d1fa55660e2e208a35572db6c9: native IPC greetings, normal/forced exit cleanup and missing/tamper refusal pass in the final verifier rerun. UI 380/380, node 91/91 + backup 13/13, Mini Rust 14/14 + real-assets 1/1, TSC/contracts/web/desktop build pass. Existing installer untouched; NSIS/installed journey and full native Chat UI acceptance remain open. [Review](reviews/windows-mini-packaging-trust-2026-11-14.md).
+
