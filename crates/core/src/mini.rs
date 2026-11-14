@@ -377,8 +377,107 @@ fn verify_mini_manifest(dir: &Path) -> Result<MiniManifest, String> {
 
 // ---------------------------------------------------------------- engine
 
+#[cfg(windows)]
+mod job {
+    //! Windows Job Object containment for the owned Mini sidecar: the
+    //! child is assigned at spawn to a job with kill-on-job-close, so it
+    //! dies with its parent on normal AND abrupt parent exit (the OS
+    //! closes the parent's job handle). Any containment failure fails the
+    //! start: the engine never runs uncontained.
+    use std::os::windows::io::RawHandle;
+    use windows_sys::Win32::{
+        Foundation::{CloseHandle, HANDLE},
+        System::JobObjects::{
+            AssignProcessToJobObject, CreateJobObjectW, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+            JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JobObjectExtendedLimitInformation,
+            SetInformationJobObject,
+        },
+    };
+
+    /// A Job Object handle owned by the engine state. Dropping it closes
+    /// the handle; with kill-on-close set, the last handle close
+    /// terminates every process in the job. The handle is created
+    /// non-inheritable, so the child never holds it.
+    pub(crate) struct JobHandle(HANDLE);
+
+    impl JobHandle {
+        pub(crate) fn contain(child_handle: RawHandle) -> Result<Self, String> {
+            unsafe {
+                let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+                if job == 0 {
+                    return Err(
+                        "Mini engine containment failed: could not create a job object."
+                            .to_string(),
+                    );
+                }
+                let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
+                info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+                let configured = SetInformationJobObject(
+                    job,
+                    JobObjectExtendedLimitInformation,
+                    &info as *const _ as *const std::ffi::c_void,
+                    std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+                );
+                if configured == 0 {
+                    CloseHandle(job);
+                    return Err(
+                        "Mini engine containment failed: could not configure the job object."
+                            .to_string(),
+                    );
+                }
+                let assigned = AssignProcessToJobObject(job, child_handle as HANDLE);
+                if assigned == 0 {
+                    CloseHandle(job);
+                    return Err(
+                        "Mini engine containment failed: the engine process could not be assigned to its job object."
+                            .to_string(),
+                    );
+                }
+                Ok(JobHandle(job))
+            }
+        }
+    }
+
+    impl Drop for JobHandle {
+        fn drop(&mut self) {
+            unsafe {
+                CloseHandle(self.0);
+            }
+        }
+    }
+
+    // A job handle is a plain integer; closing it is thread-safe, and the
+    // engine state is always behind a mutex.
+    unsafe impl Send for JobHandle {}
+    unsafe impl Sync for JobHandle {}
+}
+
+/// The owned engine child plus its platform containment. On Windows the
+/// job handle travels with the child: dropping the pair without an
+/// explicit kill still terminates the engine via kill-on-job-close.
+/// Derefs to `Child`, so liveness, kill, wait, and stderr handling are
+/// unchanged.
+pub(crate) struct MiniChild {
+    child: Child,
+    #[cfg(windows)]
+    job: Option<job::JobHandle>,
+}
+
+impl std::ops::Deref for MiniChild {
+    type Target = Child;
+    fn deref(&self) -> &Child {
+        &self.child
+    }
+}
+
+impl std::ops::DerefMut for MiniChild {
+    fn deref_mut(&mut self) -> &mut Child {
+        &mut self.child
+    }
+}
+
 pub(crate) struct MiniEngine {
-    child: Option<Child>,
+    child: Option<MiniChild>,
     port: Option<u16>,
     manifest: Option<MiniManifest>,
     restarts: u32,
@@ -455,7 +554,7 @@ fn allocate_loopback_port() -> Option<u16> {
     Some(port)
 }
 
-fn spawn_mini_engine(dir: &Path, manifest: &MiniManifest, port: u16) -> Result<Child, String> {
+fn spawn_mini_engine(dir: &Path, manifest: &MiniManifest, port: u16) -> Result<MiniChild, String> {
     let binary = dir.join(&manifest.runtime.server_binary);
     let mut command = Command::new(&binary);
     command.args(build_mini_argv(dir, manifest, port));
@@ -487,9 +586,29 @@ fn spawn_mini_engine(dir: &Path, manifest: &MiniManifest, port: u16) -> Result<C
             });
         }
     }
-    command
+    let mut child = command
         .spawn()
-        .map_err(|e| format!("Mini engine failed to start: {e}"))
+        .map_err(|e| format!("Mini engine failed to start: {e}"))?;
+    // Windows containment happens immediately, before the child is
+    // handed to any other code: a containment failure kills the child
+    // and fails the start rather than running uncontained.
+    #[cfg(windows)]
+    let job = {
+        use std::os::windows::io::AsRawHandle;
+        match job::JobHandle::contain(child.as_raw_handle()) {
+            Ok(handle) => Some(handle),
+            Err(reason) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(reason);
+            }
+        }
+    };
+    Ok(MiniChild {
+        child,
+        #[cfg(windows)]
+        job,
+    })
 }
 
 fn drain_mini_stderr(mut stderr: std::process::ChildStderr, engine: MiniEngineShared) {
