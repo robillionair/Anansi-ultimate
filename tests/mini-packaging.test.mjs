@@ -10,9 +10,11 @@ function sha256(bytes) {
   return createHash('sha256').update(bytes).digest('hex');
 }
 
-// Fixture pins: small files, same shapes as the real constants. The CLI
-// path always uses the real pins; these exercise the comparison logic.
-function fixturePins(modelBytes, serverBytes) {
+// Fixture pins: small files, same shapes as the generated pins. The CLI
+// path always uses the generated pins; these exercise the comparison
+// logic. The approved set has TWO runtime files so omitted, duplicate,
+// and extra entries are distinct from a merely empty manifest list.
+function fixturePins(modelBytes, serverBytes, helperBytes = Buffer.from('fixture helper')) {
   return {
     model: {
       id: 'Fixture/Model',
@@ -27,13 +29,22 @@ function fixturePins(modelBytes, serverBytes) {
       build: 'b0',
       commit: 'fixture',
       license: 'MIT',
-      platforms: { 'win-x64': { serverBinary: 'server.exe' } },
+      platforms: {
+        'win-x64': {
+          serverBinary: 'server.exe',
+          files: [
+            { file: 'helper.dll', sha256: sha256(helperBytes), bytes: helperBytes.length },
+            { file: 'server.exe', sha256: sha256(serverBytes), bytes: serverBytes.length },
+          ],
+        },
+      },
     },
     serverBytes,
+    helperBytes,
   };
 }
 
-function writeFixture(dir, { model, runtime, serverBytes }, mutate) {
+function writeFixture(dir, { model, runtime, serverBytes, helperBytes }, mutate) {
   fs.mkdirSync(path.join(dir, 'notices'), { recursive: true });
   const modelBytes = Buffer.from('fixture model');
   const manifest = {
@@ -46,11 +57,12 @@ function writeFixture(dir, { model, runtime, serverBytes }, mutate) {
       commit: runtime.commit,
       license: runtime.license,
       serverBinary: 'server.exe',
-      files: [{ file: 'server.exe', sha256: sha256(serverBytes), bytes: serverBytes.length }],
+      files: runtime.platforms['win-x64'].files.map((f) => ({ ...f })),
     },
   };
   fs.writeFileSync(path.join(dir, 'model.gguf'), modelBytes);
   fs.writeFileSync(path.join(dir, 'server.exe'), serverBytes);
+  fs.writeFileSync(path.join(dir, 'helper.dll'), helperBytes);
   for (const notice of ['NOTICE.md', 'LICENSE-model-Apache-2.0', 'LICENSE-llama.cpp-MIT', 'LICENSE-LLVM-OpenMP']) {
     fs.writeFileSync(path.join(dir, 'notices', notice), 'notice');
   }
@@ -59,6 +71,7 @@ function writeFixture(dir, { model, runtime, serverBytes }, mutate) {
   return [
     'mini-assets/mini-assets.json',
     'mini-assets/model.gguf',
+    'mini-assets/helper.dll',
     'mini-assets/server.exe',
     'mini-assets/notices/NOTICE.md',
     'mini-assets/notices/LICENSE-model-Apache-2.0',
@@ -145,5 +158,61 @@ test('packaging check fails when the staging directory holds no manifest', () =>
     const { ok, failures } = checkPackaging({ stagingDir: dir, resources: ['mini-assets/mini-assets.json'], model: pins.model, runtime: pins.runtime });
     assert.equal(ok, false);
     assert.match(failures.join(' '), /manifest is missing/);
+  });
+});
+
+test('packaging check fails on an altered runtime hash in the manifest claims', () => {
+  withTempDir((dir) => {
+    const pins = fixturePins(Buffer.from('fixture model'), Buffer.from('fixture server'));
+    const resources = writeFixture(dir, pins, (_d, manifest) => {
+      // Disk bytes still match the approved pins; only the manifest's
+      // claim is altered. The claims must equal the approved pins.
+      manifest.runtime.files[0].sha256 = sha256(Buffer.from('someone elses bytes'));
+    });
+    const { ok, failures } = checkPackaging({ stagingDir: dir, resources, model: pins.model, runtime: pins.runtime });
+    assert.equal(ok, false);
+    assert.match(failures.join(' '), /do not match the approved release/);
+  });
+});
+
+test('packaging check fails on an omitted runtime dependency in the manifest', () => {
+  withTempDir((dir) => {
+    const pins = fixturePins(Buffer.from('fixture model'), Buffer.from('fixture server'));
+    const resources = writeFixture(dir, pins, (_d, manifest) => {
+      manifest.runtime.files = manifest.runtime.files.filter((f) => f.file !== 'helper.dll');
+    });
+    const { ok, failures } = checkPackaging({ stagingDir: dir, resources, model: pins.model, runtime: pins.runtime });
+    assert.equal(ok, false);
+    assert.match(failures.join(' '), /do not match the approved release/);
+  });
+});
+
+test('packaging check fails on a duplicate runtime entry masking an omission', () => {
+  withTempDir((dir) => {
+    const pins = fixturePins(Buffer.from('fixture model'), Buffer.from('fixture server'));
+    const resources = writeFixture(dir, pins, (_d, manifest) => {
+      // Same entry count as the approved set, but server.exe twice and
+      // helper.dll omitted: the duplicate must not mask the omission.
+      const server = manifest.runtime.files.find((f) => f.file === 'server.exe');
+      manifest.runtime.files = [{ ...server }, { ...server }];
+    });
+    const { ok, failures } = checkPackaging({ stagingDir: dir, resources, model: pins.model, runtime: pins.runtime });
+    assert.equal(ok, false);
+    assert.match(failures.join(' '), /do not match the approved release/);
+  });
+});
+
+test('packaging check fails on an extra runtime entry even when fully self-consistent', () => {
+  withTempDir((dir) => {
+    const pins = fixturePins(Buffer.from('fixture model'), Buffer.from('fixture server'));
+    const evilBytes = Buffer.from('unapproved extra runtime');
+    const resources = writeFixture(dir, pins, (d, manifest) => {
+      manifest.runtime.files.push({ file: 'evil.dll', sha256: sha256(evilBytes), bytes: evilBytes.length });
+      fs.writeFileSync(path.join(d, 'evil.dll'), evilBytes);
+    });
+    resources.push('mini-assets/evil.dll');
+    const { ok, failures } = checkPackaging({ stagingDir: dir, resources, model: pins.model, runtime: pins.runtime });
+    assert.equal(ok, false);
+    assert.match(failures.join(' '), /do not match the approved release/);
   });
 });

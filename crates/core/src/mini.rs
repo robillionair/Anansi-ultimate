@@ -459,7 +459,12 @@ mod job {
 /// unchanged.
 pub(crate) struct MiniChild {
     child: Child,
+    // Held for its Drop, never read: closing the job handle is what kills
+    // the engine when the parent dies or the state is dropped
+    // (kill-on-job-close). The allow documents that ownership is the
+    // field's entire purpose; removing the field would remove containment.
     #[cfg(windows)]
+    #[allow(dead_code)]
     job: Option<job::JobHandle>,
 }
 
