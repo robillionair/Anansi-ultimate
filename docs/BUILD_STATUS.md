@@ -2127,3 +2127,7 @@ Clean built source `7b1b2f81949f4b73877d283fda194b4f5be2c130` (runtime 9c9d9824)
 ### 2026-11-14 — Mini Checkpoint A Windows source review
 Runtime 7e3b8882: CHANGES REQUIRED. Original Mini tests 11/11; independent trust-root and missing-assets probes both reproduce findings. UI 380/380, asset/help tests 7/7, TSC/contracts/docs clean. Windows packaging and process containment unfinished; no Mini installer or native acceptance claimed. See [review](reviews/windows-anansi-mini-checkpoint-a.md).
 
+
+### 2026-11-14 — Mini A repair focused Windows review
+Runtime f3d7147d: original MA-W01/MA-W02 probes pass unchanged. Mini Rust 14/14 (real-assets positive not exercised), UI 380/380, asset/packaging tests 14/14, TSC/docs clean. New MA-W03 packaging trust probe reproduces false acceptance; CHANGES REQUIRED. Native packaged startup/Job Object/installer qualification held. [Review](reviews/windows-mini-a-repair-2026-11-14.md).
+
