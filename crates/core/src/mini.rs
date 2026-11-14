@@ -586,29 +586,34 @@ fn spawn_mini_engine(dir: &Path, manifest: &MiniManifest, port: u16) -> Result<M
             });
         }
     }
-    let mut child = command
+    let child = command
         .spawn()
         .map_err(|e| format!("Mini engine failed to start: {e}"))?;
     // Windows containment happens immediately, before the child is
     // handed to any other code: a containment failure kills the child
     // and fails the start rather than running uncontained.
     #[cfg(windows)]
-    let job = {
-        use std::os::windows::io::AsRawHandle;
-        match job::JobHandle::contain(child.as_raw_handle()) {
-            Ok(handle) => Some(handle),
-            Err(reason) => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err(reason);
-            }
-        }
-    };
+    let (child, job) = contain_mini_child(child)?;
     Ok(MiniChild {
         child,
         #[cfg(windows)]
-        job,
+        job: Some(job),
     })
+}
+
+/// Assign a freshly spawned engine child to its kill-on-close Job
+/// Object. A containment failure kills the child and fails the start.
+#[cfg(windows)]
+fn contain_mini_child(mut child: Child) -> Result<(Child, job::JobHandle), String> {
+    use std::os::windows::io::AsRawHandle;
+    match job::JobHandle::contain(child.as_raw_handle()) {
+        Ok(handle) => Ok((child, handle)),
+        Err(reason) => {
+            let _ = child.kill();
+            let _ = child.wait();
+            Err(reason)
+        }
+    }
 }
 
 fn drain_mini_stderr(mut stderr: std::process::ChildStderr, engine: MiniEngineShared) {

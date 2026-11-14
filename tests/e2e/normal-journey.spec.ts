@@ -85,7 +85,14 @@ test('normal journey: choose AI, grounded chat, knowledge, create, restart', asy
       ['--port', '0', '--pairing-root', path.join(root, 'pairing')],
       {
         windowsHide: true,
-        env: { ...process.env, ANANSI_STORAGE_ROOT: path.join(root, 'storage') },
+        // Mini assets are deliberately absent in this spec: the journey
+        // must show the truthful unavailable state, never a ready
+        // promise, and must not depend on the ambient ANANSI_MINI_ASSETS.
+        env: {
+          ...process.env,
+          ANANSI_STORAGE_ROOT: path.join(root, 'storage'),
+          ANANSI_MINI_ASSETS: path.join(root, 'mini-absent'),
+        },
         stdio: ['ignore', 'pipe', 'ignore'],
       },
     );
@@ -180,9 +187,13 @@ test('normal journey: choose AI, grounded chat, knowledge, create, restart', asy
     await expect(nav.getByRole('button', { name: 'Dashboard' })).toHaveCount(0);
     await expect(nav.getByRole('button', { name: 'Ideas & Product Forge' })).toHaveCount(0);
     // Chat defaults to ANANSI help; the knowledge assertions below
-    // switch to My knowledge mode first.
+    // switch to My knowledge mode first. Mini assets are absent in this
+    // spec, so help mode must show the truthful unavailable state with
+    // a disabled composer — never the ready line.
     await expect(page.getByRole('radio', { name: 'ANANSI help', exact: true })).toBeChecked();
-    await expect(page.getByText('ANANSI Mini is ready. Send a message to start it')).toBeVisible();
+    await expect(page.locator('.chat-empty').getByText('ANANSI Mini is not installed on this computer.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Check again' })).toBeVisible();
+    await expect(page.getByLabel('Your message')).toBeDisabled();
     await page.getByRole('radio', { name: 'My knowledge', exact: true }).check();
     await expect(page.getByText('Using fake-chat:test — on this computer')).toBeVisible();
     await expect(page.getByText('qwen2.5:0.5b')).toHaveCount(0);
@@ -211,7 +222,7 @@ test('normal journey: choose AI, grounded chat, knowledge, create, restart', asy
     // policy). Grounded question: the fake answers, cited.
     await page.getByRole('button', { name: 'Chat', exact: true }).click();
     await expect(page.locator('.chat-turn')).toHaveCount(0);
-    await expect(page.getByText('No messages yet.')).toBeVisible();
+    await expect(page.locator('.chat-empty').getByText('ANANSI Mini is not installed on this computer.')).toBeVisible();
     await page.getByRole('radio', { name: 'My knowledge', exact: true }).check();
     await page.getByLabel('Your message').fill('What does the quokka charter store records in?');
     await page.getByRole('button', { name: 'Send' }).click();
@@ -293,7 +304,7 @@ test('normal journey: choose AI, grounded chat, knowledge, create, restart', asy
     await pairAndOpen(workspaceId);
     await expect(page.getByRole('heading', { level: 1, name: 'Chat' })).toBeVisible();
     await expect(page.locator('.chat-turn')).toHaveCount(0);
-    await expect(page.getByText('No messages yet.')).toBeVisible();
+    await expect(page.locator('.chat-empty').getByText('ANANSI Mini is not installed on this computer.')).toBeVisible();
     await page.getByRole('radio', { name: 'My knowledge', exact: true }).check();
     await expect(page.getByText('Using fake-chat:test — on this computer')).toBeVisible();
     await expect(nav.getByRole('button', { name: 'Ask ANANSI' })).toHaveCount(0);

@@ -190,6 +190,10 @@ test('mini chat: real engine answers offline, stops, retries, saves, restarts', 
     await pairAndOpen(reopenId);
     await expect(page.getByRole('heading', { level: 1, name: 'Chat' })).toBeVisible();
     await expect(page.locator('.chat-turn')).toHaveCount(0);
+    // The restarted backend verifies the assets before reporting
+    // not-started; wait for the ready line (as in step 2) before
+    // filling, so the fill never races the integrity check.
+    await expect(page.getByText('ANANSI Mini is ready. Send a message to start it')).toBeVisible();
     await page.getByLabel('Your message').fill('Hello again.');
     await page.getByRole('button', { name: 'Send' }).click();
     const restartedTurn = page.locator('.chat-turn').nth(0);
