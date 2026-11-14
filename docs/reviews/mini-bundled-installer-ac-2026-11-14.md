@@ -1,0 +1,10 @@
+# Bundled Mini installer — acceptance criteria
+
+Baseline 81eae8c023e573c768e1878dfb3e3373f81f374f; verified application source correction 337521956. Owner authorized the next installer step. Scope: build and qualify the existing Checkpoint A bundle, no new product feature.
+
+1. Preserve the existing registered installation, owner data, shortcuts and registry. Read-only discovery found HKCU ANANSI uninstall and remembered-location keys. Do not execute this installer/uninstaller in the current profile, alter those keys or bypass verify-installer.ps1 guards.
+2. Unchanged preflight/toolchain and asset guard must pass before the build. Build clean committed source, isolated E: caches/temp/artifacts, one build at a time. Record commit, configuration, tools, unsigned status and installer/application/normalized NSIS payload hashes.
+3. Offline artifact verification must pass. Extract the installer using the installed archive tool into a fresh isolated E: payload directory. Verify its application identity using the existing NSIS normalization contract, and every Mini model/runtime resource against the approved pins. Confirm all required notices are present.
+4. On the extracted payload, with separate data/UDF, explicit binary hash and shared lease, verify real local Mini generation and cleanup, plus a user-facing native onboarding/Chat smoke where supported. Keep direct IPC and full UI evidence separate. Use only synthetic inputs, no credentials/cloud calls.
+5. Tampered/missing copied payload assets must refuse before execution; never execute replacement bytes. Protect the pristine delivery artifact and actual owner installation.
+6. Publish the installer, sidecar checksums, manifests, evidence and an honest qualification report. Install/uninstall/shortcut/registry acceptance remains HELD on this host because a prior installation exists. No signed/reputation, clean-machine, whole-product or production certification claim. Do not disable guards or weaken thresholds to get a pass.
