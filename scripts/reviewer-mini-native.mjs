@@ -16,7 +16,7 @@ async function launch(override){
  const env={...process.env,ANANSI_STORAGE_ROOT:loc.storageRoot,WEBVIEW2_USER_DATA_FOLDER:loc.udfPath,WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:`--remote-debugging-port=${loc.port}`};
  delete env.ANANSI_MINI_ASSETS;if(override)env.ANANSI_MINI_ASSETS=override;
  app=spawn(loc.binaryPath,[],{env,windowsHide:true,stdio:'ignore'});assert.ok(app.pid);
- await until(async()=>{if(app.exitCode!==null)throw Error('Candidate exited '+app.exitCode);try{return(await fetch(`http://127.0.0.1:${loc.port}/json/version`)).ok;}catch{return false;}},45000,'CDP startup');
+ await until(async()=>{if((app.exitCode!==null||app.signalCode!==null))throw Error('Candidate exited '+app.exitCode);try{return(await fetch(`http://127.0.0.1:${loc.port}/json/version`)).ok;}catch{return false;}},45000,'CDP startup');
  browser=await chromium.connectOverCDP(`http://127.0.0.1:${loc.port}`);
  await until(()=>{page=browser.contexts()[0].pages().find(p=>p.url().includes('tauri.localhost'));return !!page;},30000,'native page');
  await page.waitForFunction(()=>!!globalThis.__TAURI_INTERNALS__);
@@ -25,7 +25,7 @@ async function launch(override){
 async function close(kind){
  const pid=app.pid;
  if(kind==='normal')assert.equal(ps(`(Get-Process -Id ${pid}).CloseMainWindow()`),'True');else app.kill();
- await until(()=>app.exitCode!==null,30000,kind+' parent exit');
+ await until(()=>(app.exitCode!==null||app.signalCode!==null),30000,kind+' parent exit');
  if(enginePid){await until(()=>!alive(enginePid),15000,kind+' engine cleanup');console.log(kind,'cleanup PASS',pid,enginePid);}
  await browser?.close().catch(()=>{});browser=null;app=null;enginePid=null;
 }
@@ -50,8 +50,8 @@ try{
  }
  console.log('PASS: default-path real native inference, normal/abrupt cleanup, missing/tampered refusal. Not installed-NSIS acceptance.');
 }finally{
- if(app&&app.exitCode===null)app.kill();
- if(app)await until(()=>app.exitCode!==null,15000,'finally parent exit');
+ if(app&&app.exitCode===null&&app.signalCode===null)app.kill();
+ if(app)await until(()=>(app.exitCode!==null||app.signalCode!==null),15000,'finally parent exit');
  if(enginePid)await until(()=>!alive(enginePid),15000,'finally engine cleanup');
  await browser?.close().catch(()=>{});
 }
