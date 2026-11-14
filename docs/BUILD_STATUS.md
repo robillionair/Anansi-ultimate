@@ -2123,3 +2123,7 @@ Runtime `9c9d9824dc387fc96754fd555172d66780f5de69` verified (41/41 hashes and si
 ## 2026-11-13 — Normal-mode installer built and verified
 
 Clean built source `7b1b2f81949f4b73877d283fda194b4f5be2c130` (runtime 9c9d9824): unchanged preflight PASS at 9.27 GiB free RAM; web/API/desktop/NSIS all exit 0, total 767.16s; offline verification 7/7, packaging identities cross-checked. Delivered installer `E:/Anansi/deliveries/ANANSI-Normal-Mode-2026-11-13/ANANSI Ultimate_0.1.0_x64-setup.exe`, SHA-256 `023b473ca6eb5b6686949b964f06c6dd2d909870828a9cc2186fbcaa2e5ddcbc`, 10,579,623 bytes, NotSigned. First native harness attempt hit CDP reconnect ECONNREFUSED after restart; retained as diagnostic, no root cause claimed. Unmodified rerun passed 7/7; separate native UI onboarding/Connection details/Normal mode/note persistence passed. Debug ports and lease released. No existing installation/data replaced, no installed/clean-VM approval or public promotion. Review: `docs/reviews/windows-normal-mode-installer-build.md`.
+
+### 2026-11-14 — Mini Checkpoint A Windows source review
+Runtime 7e3b8882: CHANGES REQUIRED. Original Mini tests 11/11; independent trust-root and missing-assets probes both reproduce findings. UI 380/380, asset/help tests 7/7, TSC/contracts/docs clean. Windows packaging and process containment unfinished; no Mini installer or native acceptance claimed. See [review](reviews/windows-anansi-mini-checkpoint-a.md).
+

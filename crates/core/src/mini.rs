@@ -1157,3 +1157,7 @@ mod tests {
         assert!(engine.stderr_tail.is_empty());
     }
 }
+
+#[cfg(test)]
+#[path = "mini_review_tests.rs"]
+mod mini_review_tests;
