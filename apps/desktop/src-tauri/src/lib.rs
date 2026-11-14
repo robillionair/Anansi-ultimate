@@ -1,4 +1,6 @@
 #[cfg(windows)]
+use tauri::Manager;
+#[cfg(windows)]
 use anansi_core::vault::{service::AdapterVaultState, session::Transport};
 use anansi_core::{CommandError, Core, Readiness};
 
