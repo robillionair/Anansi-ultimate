@@ -3,19 +3,24 @@
 //! cannot choose binaries, argv, paths, ports, or models. The engine is a
 //! single verified `llama-server` child, loopback-only, with an owned
 //! lifecycle. Models are data: nothing executes before its SHA-256 is
-//! verified against the pinned manifest.
+//! verified against the compiled approved release. The adjacent
+//! `mini-assets.json` is untrusted data: it can name files, but it can
+//! never approve bytes — only the compiled pins can.
 use crate::{CommandError, Core, ErrorCode, ask::ConversationTurn, ask_stream::Control};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     io::Read,
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     sync::{Arc, Mutex, atomic::Ordering},
     time::{Duration, Instant},
 };
+
+#[path = "mini_approved.rs"]
+mod approved;
 
 pub const MINI_HELP_PACK_VERSION: u8 = 1;
 pub const MINI_MAX_OUTPUT_TOKENS: u32 = 320;
@@ -296,6 +301,48 @@ fn verify_mini_asset(
     Ok(())
 }
 
+/// The adjacent manifest is untrusted data: its claims must match the
+/// compiled approved release exactly before any file bytes are hashed.
+/// An edited manifest can never approve replacement bytes, and no caller
+/// — production or test — takes a different path.
+fn check_manifest_claims(manifest: &MiniManifest) -> Result<(), String> {
+    let model = &manifest.model;
+    if model.id != approved::APPROVED_MODEL_ID
+        || model.revision != approved::APPROVED_MODEL_REVISION
+        || model.file != approved::APPROVED_MODEL_FILE
+        || model.sha256 != approved::APPROVED_MODEL_SHA256
+        || model.bytes != approved::APPROVED_MODEL_BYTES
+        || model.license != approved::APPROVED_MODEL_LICENSE
+    {
+        return Err("Mini model does not match the approved release.".to_string());
+    }
+    let runtime = &manifest.runtime;
+    if runtime.name != approved::APPROVED_RUNTIME_NAME
+        || runtime.build != approved::APPROVED_RUNTIME_BUILD
+        || runtime.commit != approved::APPROVED_RUNTIME_COMMIT
+        || runtime.license != approved::APPROVED_RUNTIME_LICENSE
+        || runtime.server_binary != approved::approved_server_binary()
+    {
+        return Err("Mini runtime does not match the approved release.".to_string());
+    }
+    let approved_files = approved::approved_runtime_files();
+    if manifest.runtime.files.len() != approved_files.len() {
+        return Err("Mini runtime files do not match the approved release.".to_string());
+    }
+    let mut seen = HashSet::new();
+    for file in &manifest.runtime.files {
+        if !seen.insert(file.file.as_str()) {
+            return Err("Mini runtime files do not match the approved release.".to_string());
+        }
+        let expected = approved_files.iter().find(|f| f.file == file.file);
+        match expected {
+            Some(expected) if expected.sha256 == file.sha256 && expected.bytes == file.bytes => {}
+            _ => return Err("Mini runtime files do not match the approved release.".to_string()),
+        }
+    }
+    Ok(())
+}
+
 fn verify_mini_manifest(dir: &Path) -> Result<MiniManifest, String> {
     let text = std::fs::read_to_string(dir.join("mini-assets.json"))
         .map_err(|_| "ANANSI Mini is not installed on this computer.".to_string())?;
@@ -304,18 +351,9 @@ fn verify_mini_manifest(dir: &Path) -> Result<MiniManifest, String> {
     if manifest.version != 1 {
         return Err("Unsupported Mini assets manifest version.".to_string());
     }
-    // Provenance fields are part of the pinned identity; an empty one
-    // means the manifest is malformed, not merely terse.
-    if manifest.model.id.trim().is_empty()
-        || manifest.model.revision.trim().is_empty()
-        || manifest.model.license.trim().is_empty()
-        || manifest.runtime.name.trim().is_empty()
-        || manifest.runtime.build.trim().is_empty()
-        || manifest.runtime.commit.trim().is_empty()
-        || manifest.runtime.license.trim().is_empty()
-    {
-        return Err("Mini assets manifest is missing provenance details.".to_string());
-    }
+    // Claims first: the manifest must name the approved release before
+    // any bytes are trusted or hashed.
+    check_manifest_claims(&manifest)?;
     verify_mini_asset(
         dir,
         &manifest.model.file,
@@ -788,6 +826,12 @@ impl Core {
 
     /// Read-only engine state. Never starts the engine and never runs
     /// inference: starting is the explicit act of sending a Mini message.
+    /// A cold engine is reported as `not-started` only when the assets
+    /// verify against the approved release; missing, invalid, or
+    /// unsupported assets are reported `unavailable` with the reason, so
+    /// Chat never promises an offline Mini that is not there. Verification
+    /// hashes the asset bytes, so a cold status read costs the same
+    /// integrity check a start would run — it spawns nothing.
     pub fn mini_status(
         &self,
         request: MiniStatusRequest,
@@ -824,7 +868,10 @@ impl Core {
         } else if let Some(reason) = state.last_error.clone() {
             ("unavailable", Some(reason))
         } else {
-            ("not-started", None)
+            match verify_mini_manifest(&mini_assets_dir()) {
+                Ok(_) => ("not-started", None),
+                Err(reason) => ("unavailable", Some(reason)),
+            }
         };
         Ok(MiniStatusResponse {
             contract_version: 1,
@@ -1028,13 +1075,99 @@ mod tests {
         std::env::temp_dir().join(format!("anansi-mini-test-{tag}-{id}"))
     }
 
+    fn approved_test_manifest() -> MiniManifest {
+        MiniManifest {
+            version: 1,
+            model: MiniManifestModel {
+                id: approved::APPROVED_MODEL_ID.to_string(),
+                revision: approved::APPROVED_MODEL_REVISION.to_string(),
+                file: approved::APPROVED_MODEL_FILE.to_string(),
+                sha256: approved::APPROVED_MODEL_SHA256.to_string(),
+                bytes: approved::APPROVED_MODEL_BYTES,
+                license: approved::APPROVED_MODEL_LICENSE.to_string(),
+            },
+            runtime: MiniManifestRuntime {
+                name: approved::APPROVED_RUNTIME_NAME.to_string(),
+                build: approved::APPROVED_RUNTIME_BUILD.to_string(),
+                commit: approved::APPROVED_RUNTIME_COMMIT.to_string(),
+                license: approved::APPROVED_RUNTIME_LICENSE.to_string(),
+                server_binary: approved::approved_server_binary().to_string(),
+                files: approved::approved_runtime_files()
+                    .iter()
+                    .map(|f| MiniManifestFile {
+                        file: f.file.to_string(),
+                        sha256: f.sha256.to_string(),
+                        bytes: f.bytes,
+                    })
+                    .collect(),
+            },
+        }
+    }
+
     #[test]
-    fn manifest_verification_accepts_matching_assets() {
-        let dir = unique_test_dir("ok");
-        write_test_assets(&dir, false);
-        let manifest = verify_mini_manifest(&dir).expect("matching assets verify");
-        assert_eq!(manifest.model.id, "test-model");
-        let _ = std::fs::remove_dir_all(&dir);
+    fn manifest_claims_require_the_approved_release() {
+        assert!(check_manifest_claims(&approved_test_manifest()).is_ok());
+        // Rewritten model hash (the MA-W01 shape: replacement bytes with
+        // an updated adjacent manifest).
+        let mut manifest = approved_test_manifest();
+        manifest.model.sha256 = "00".repeat(32);
+        assert!(check_manifest_claims(&manifest).is_err());
+        // Wrong revision, right hashes.
+        let mut manifest = approved_test_manifest();
+        manifest.model.revision = "some-other-revision".to_string();
+        assert!(check_manifest_claims(&manifest).is_err());
+        // Missing runtime file.
+        let mut manifest = approved_test_manifest();
+        manifest.runtime.files.pop();
+        assert!(check_manifest_claims(&manifest).is_err());
+        // Extra runtime file.
+        let mut manifest = approved_test_manifest();
+        manifest.runtime.files.push(MiniManifestFile {
+            file: "extra.dll".to_string(),
+            sha256: "00".repeat(32),
+            bytes: 1,
+        });
+        assert!(check_manifest_claims(&manifest).is_err());
+        // Duplicate runtime file masking a missing one (same count).
+        let mut manifest = approved_test_manifest();
+        let first = manifest.runtime.files[0].file.clone();
+        let first_hash = manifest.runtime.files[0].sha256.clone();
+        let first_bytes = manifest.runtime.files[0].bytes;
+        manifest.runtime.files[1] = MiniManifestFile {
+            file: first,
+            sha256: first_hash,
+            bytes: first_bytes,
+        };
+        assert!(check_manifest_claims(&manifest).is_err());
+        // Tampered runtime file hash.
+        let mut manifest = approved_test_manifest();
+        manifest.runtime.files[0].sha256 = "ff".repeat(32);
+        assert!(check_manifest_claims(&manifest).is_err());
+        // Wrong server binary name.
+        let mut manifest = approved_test_manifest();
+        manifest.runtime.server_binary = "other-server".to_string();
+        assert!(check_manifest_claims(&manifest).is_err());
+    }
+
+    /// Positive coverage against real approved assets, through the same
+    /// verification path production uses. Skips (loudly, in the test
+    /// output) when no assets directory is configured or it holds no
+    /// manifest — never a fake pass, never a bypass.
+    #[test]
+    fn approved_assets_verify_end_to_end_when_present() {
+        let dir = std::env::var_os("ANANSI_MINI_ASSETS")
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from);
+        let Some(dir) = dir else {
+            eprintln!("skipped: ANANSI_MINI_ASSETS is not set");
+            return;
+        };
+        if !dir.join("mini-assets.json").exists() {
+            eprintln!("skipped: no asset manifest in ANANSI_MINI_ASSETS");
+            return;
+        }
+        let manifest = verify_mini_manifest(&dir).expect("approved assets must verify");
+        assert_eq!(manifest.model.id, approved::APPROVED_MODEL_ID);
     }
 
     #[test]
@@ -1057,15 +1190,20 @@ mod tests {
     }
 
     #[test]
-    fn status_is_read_only_and_reports_not_started() {
+    fn status_is_read_only_and_truthful_about_assets() {
         let core = Core::default();
         let status = core
             .mini_status(MiniStatusRequest {
                 contract_version: 1,
             })
             .unwrap();
-        assert_eq!(status.state, "not-started");
-        assert_eq!(status.model, None);
+        // Whatever the ambient assets directory holds, a cold status is
+        // either verified-not-started or unavailable-with-a-reason — never
+        // a promise without assets, and never a spawned engine.
+        assert!(status.state == "not-started" || status.state == "unavailable");
+        if status.state == "unavailable" {
+            assert!(status.reason.as_ref().is_some_and(|r| !r.is_empty()));
+        }
         assert_eq!(status.help_pack_version, MINI_HELP_PACK_VERSION);
         // No engine was spawned by the status read.
         assert!(core.mini_engine.lock().unwrap().child.is_none());

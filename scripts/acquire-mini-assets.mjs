@@ -60,6 +60,27 @@ export const RUNTIME = {
   },
 };
 
+// Extract a pinned runtime archive. Windows tar.exe (libarchive) extracts
+// .zip archives; GNU tar does not, so .zip archives use `unzip` off
+// Windows. Any extraction failure is loud: a partial runtime must never
+// be mistaken for a verified one.
+export function extractArchive(archivePath, destDir, stripComponents) {
+  const isZip = archivePath.endsWith('.zip');
+  if (isZip && process.platform !== 'win32') {
+    const extracted = spawnSync('unzip', ['-q', archivePath, '-d', destDir], { encoding: 'utf8' });
+    if (extracted.status !== 0) {
+      throw new Error(`unzip extraction failed: ${(extracted.stderr || extracted.stdout || '').trim()} (install unzip to stage Windows runtime archives on this host)`);
+    }
+    return;
+  }
+  const tarArgs = ['-xf', archivePath, '-C', destDir];
+  if (stripComponents > 0) tarArgs.push(`--strip-components=${stripComponents}`);
+  const extracted = spawnSync('tar', tarArgs, { encoding: 'utf8' });
+  if (extracted.status !== 0) {
+    throw new Error(`tar extraction failed: ${(extracted.stderr || extracted.stdout || '').trim()}`);
+  }
+}
+
 export function sha256File(file) {
   const hash = createHash('sha256');
   const fd = fs.openSync(file, 'r');
@@ -224,12 +245,7 @@ async function main(argv) {
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'anansi-mini-runtime-'));
   let shipped = [];
   try {
-    const tarArgs = ['-xf', archivePath, '-C', scratch];
-    if (spec.stripComponents > 0) tarArgs.push(`--strip-components=${spec.stripComponents}`);
-    const extracted = spawnSync('tar', tarArgs, { encoding: 'utf8' });
-    if (extracted.status !== 0) {
-      throw new Error(`tar extraction failed: ${(extracted.stderr || extracted.stdout || '').trim()}`);
-    }
+    extractArchive(archivePath, scratch, spec.stripComponents);
     const entries = listFilesRecursive(scratch).map((rel) => rel.split(path.sep).join('/'));
     const selected = selectRuntimeFiles(entries, spec.serverBinary);
     if (!selected.includes(spec.serverBinary)) {
