@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "tauri dev",
     "build": "tauri build --no-bundle",
+    "preinstaller": "node ../../scripts/check-mini-packaging.mjs",
     "installer": "tauri build --bundles nsis --ci --no-sign"
   },
   "dependencies": {

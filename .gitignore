@@ -9,6 +9,11 @@ test-results/
 playwright-report/
 /apps/desktop/src-tauri/gen/schemas/
 
+# Staged Mini assets for Tauri packaging (pinned downloads, verified by
+# scripts/check-mini-packaging.mjs). Never committed; re-staged on the
+# packaging host with scripts/stage-mini-assets.mjs.
+/apps/desktop/src-tauri/mini-assets/
+
 # Local configuration and credentials. Only sanitized examples belong in Git.
 .env
 .env.*

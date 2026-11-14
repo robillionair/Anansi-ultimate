@@ -89,6 +89,23 @@ pub fn run() {
     let vault =
         AdapterVaultState::for_storage_root(root).expect("ANANSI vault service unavailable");
     tauri::Builder::default()
+        .setup(|app| {
+            // Bundled Mini assets resolve via the Tauri resource
+            // directory (on Windows, the directory containing the main
+            // executable). An explicitly set ANANSI_MINI_ASSETS wins, so
+            // developer overrides and test fixtures are untouched.
+            // Resolution alone never trusts the directory: the engine
+            // verifies the assets against the compiled approved release
+            // before any execution.
+            let override_set =
+                std::env::var_os("ANANSI_MINI_ASSETS").is_some_and(|v| !v.is_empty());
+            if !override_set {
+                if let Ok(dir) = app.path().resource_dir() {
+                    std::env::set_var("ANANSI_MINI_ASSETS", dir.join("mini-assets"));
+                }
+            }
+            Ok(())
+        })
         .manage(core)
         .manage(vault)
         .invoke_handler(tauri::generate_handler![
