@@ -26,6 +26,17 @@ test('title query remains scoped command data and search errors are sanitized',a
     await assert.rejects(client.listMemories('b'.repeat(32),{query:'***'}),e=>e instanceof Error&&e.message.includes('one to eight title words')&&!e.message.includes('private detail'));
   }finally{globalThis.fetch=original;}
 });
+test('mini refusals surface the composed backend reason verbatim (OP-W02)',async()=>{
+  // The core composes Mini refusal reasons for the user (the same
+  // strings mini-status surfaces); the client must not replace them
+  // with the generic INVALID_REQUEST selection error.
+  const original=globalThis.fetch;
+  try{
+    globalThis.fetch=async()=>new Response(JSON.stringify({code:'INVALID_REQUEST',message:'ANANSI Mini is not installed on this computer.'}),{status:400});
+    const client=httpClient('http://127.0.0.1:1451','a'.repeat(64));
+    await assert.rejects(client.miniStart('Say hello.'),e=>e instanceof Error&&e.message==='ANANSI Mini is not installed on this computer.');
+  }finally{globalThis.fetch=original;}
+});
 test('jobs use scoped HTTP commands and malformed artifacts are refused',async()=>{
   const original=globalThis.fetch;let path='',request:Record<string,unknown>={};
   try{

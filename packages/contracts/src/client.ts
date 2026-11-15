@@ -223,6 +223,15 @@ function failure(value:unknown,operation=''):Error {
       // are surfaced verbatim, like provider dispatch detail.
       if(typeof value.message==='string'&&value.message)return new Error(value.message);
     }
+    if(operation.startsWith('ai/mini-')){
+      // Mini refusals are composed for the user at the core
+      // (missing/tampered assets, restart limits, local port) —
+      // the same strings mini-status already surfaces as the
+      // reason — and are surfaced verbatim, so a refused help
+      // message names its cause instead of a generic selection
+      // error (OP-W02: general requests refuse honestly).
+      if(typeof value.message==='string'&&value.message)return new Error(value.message);
+    }
     if(operation.startsWith('jobs/')&&value.code==='REVISION_CONFLICT')return new Error('This job changed or its lease expired. Refresh jobs and try again.');
     switch(value.code){
       case 'NOT_FOUND': return new Error('The requested item was not found in this workspace. Try again after refreshing.');
