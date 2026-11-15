@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { describeSetup, formatExplainAnswer, matchGuidanceRequest } from '../src/operatorGuidance';
+import { readFileSync } from 'node:fs';
+import { CAPABILITY_TERMS, describeSetup, formatExplainAnswer, matchGuidanceRequest } from '../src/operatorGuidance';
 
 test('guidance matcher: exact model questions', () => {
   assert.deepEqual(matchGuidanceRequest('Which model am I using?'), { kind: 'model' });
@@ -25,9 +26,36 @@ test('guidance matcher: explain questions yield a query', () => {
   assert.deepEqual(matchGuidanceRequest('Explain Product Forge'), { kind: 'explain', query: 'product forge' });
   assert.deepEqual(matchGuidanceRequest('Tell me about backups'), { kind: 'explain', query: 'backups' });
   assert.deepEqual(matchGuidanceRequest('How does LEXI-COLLIDER work?'), { kind: 'explain', query: 'lexi-collider' });
+  assert.deepEqual(matchGuidanceRequest('What is ChatGPT sign-in?'), { kind: 'explain', query: 'chatgpt sign-in' });
   assert.equal(matchGuidanceRequest('help'), null);
   assert.equal(matchGuidanceRequest('set up openrouter'), null);
   assert.equal(matchGuidanceRequest('save this answer'), null);
+});
+
+test('guidance matcher: explain without a capability term falls through to Mini', () => {
+  // The mini-chat E2E long-answer question: an explain prefix with no
+  // capability name is a streaming Mini request, not guidance.
+  assert.equal(
+    matchGuidanceRequest('Explain in great detail, with many examples, how ANANSI keeps data private.'),
+    null,
+  );
+  assert.equal(matchGuidanceRequest('What does ANANSI do?'), null);
+  assert.equal(matchGuidanceRequest('Explain how the app works'), null);
+  assert.equal(matchGuidanceRequest('Tell me about privacy'), null);
+});
+
+test('guidance terms cover every catalogue entry', () => {
+  const catalogue = JSON.parse(
+    readFileSync(new URL('../../../crates/core/src/operator_catalogue.json', import.meta.url), 'utf8'),
+  ) as { entries: { id: string; title: string }[] };
+  const words = (text: string): string => ` ${text.toLowerCase().replace(/[^a-z0-9]+/g, ' ').replace(/\s+/g, ' ').trim()} `;
+  for (const entry of catalogue.entries) {
+    const haystack = words(`${entry.id} ${entry.title}`);
+    assert.ok(
+      CAPABILITY_TERMS.some((term) => haystack.includes(` ${term} `)),
+      `no guidance term covers catalogue entry ${entry.id}`,
+    );
+  }
 });
 
 test('describeSetup mirrors the Chat header wording', () => {

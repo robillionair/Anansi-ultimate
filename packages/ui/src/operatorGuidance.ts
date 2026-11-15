@@ -55,6 +55,87 @@ function normalize(text: string): string {
   return text.toLowerCase().trim().replace(/[?.!]+$/, '').replace(/\s+/g, ' ');
 }
 
+/// Capability terms an explain request must name. An explain prefix
+/// alone ("explain in great detail...") is a request for a long model
+/// answer, not a capability explanation, and must fall through to
+/// Mini. Every catalogue entry id/title is covered by at least one
+/// term; the guidance tests cross-check this against the catalogue
+/// JSON so a new entry cannot silently miss guidance.
+export const CAPABILITY_TERMS: readonly string[] = [
+  'chat',
+  'ask',
+  'ask anansi',
+  'knowledge',
+  'my knowledge',
+  'memory',
+  'memories',
+  'notes',
+  'note',
+  'records',
+  'documents',
+  'document',
+  'search',
+  'projects',
+  'project',
+  'tasks',
+  'task',
+  'people',
+  'contacts',
+  'create',
+  'ideas',
+  'idea',
+  'forge',
+  'product forge',
+  'collider',
+  'lexi collider',
+  'lexi',
+  'swarmtank',
+  'swarm tank',
+  'somnia',
+  'mcp',
+  'app connections',
+  'ai setup',
+  'choose ai',
+  'jobs',
+  'jobs and export',
+  'backups',
+  'backup',
+  'back up',
+  'restore',
+  'vault',
+  'sealed',
+  'settings',
+  'workspace',
+  'connection',
+  'dashboard',
+  'larp',
+  'ghost prompt',
+  'ghost',
+  'big brain',
+  'chatgpt',
+  'continue with chatgpt',
+  'generated code',
+  'code execution',
+  'run code',
+  'running code',
+  'computer scan',
+  'whole computer scanning',
+  'scan',
+  'team workspace',
+  'team workspaces',
+  'enterprise',
+  'ai matrix',
+  'models',
+  'local models',
+  'providers',
+  'ai providers',
+];
+
+function namesCapability(query: string): boolean {
+  const padded = ` ${query.toLowerCase().replace(/[^a-z0-9]+/g, ' ').replace(/\s+/g, ' ').trim()} `;
+  return CAPABILITY_TERMS.some((term) => padded.includes(` ${term} `));
+}
+
 /// Match the small, exact set of requests Chat answers deterministically,
 /// without inference. Anything else returns null and falls through to
 /// Mini unchanged. Matching is deliberately exact: no fuzzy guessing,
@@ -71,7 +152,9 @@ export function matchGuidanceRequest(text: string): GuidanceRequest | null {
   const explain = /^(what does|what is|whats|what's|explain|tell me about|how does|how do i use) (.+)$/.exec(normalized);
   if (explain) {
     const query = explain[2].replace(/ (do|work|works)$/, '').trim();
-    if (query.length >= 2) return { kind: 'explain', query };
+    // The query must name a capability; a bare explain prefix with no
+    // capability term is a long-answer request for Mini, not guidance.
+    if (query.length >= 2 && namesCapability(query)) return { kind: 'explain', query };
   }
   return null;
 }
