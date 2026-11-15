@@ -1,5 +1,14 @@
 #!/usr/bin/env node
-// Operator evaluation runner (frozen rubric v1.0.0).
+// Operator evaluation runner (frozen rubric v1.0.0; runner v1.0.1).
+//
+// Runner v1.0.1 (OP-W03): a run that did not complete successfully —
+// terminal error, timeout, cancellation, or a completed state
+// carrying an error — stays in the denominator but can never count
+// as passed, in the per-case record or the aggregation. Errors and
+// partial text stay in the record as diagnostics. Memory is sampled
+// from the owned engine process while the API is alive (see
+// ownedEngineMemoryKb); the v1.0.0 post-teardown summed RSS is not
+// a reliable owned-engine measurement and is withdrawn as such.
 //
 // Drives REAL Mini inference through a fresh local API instance:
 //   node evals/operator/run-eval.mjs --split test --out <report.json>
@@ -123,16 +132,48 @@ async function stopApi() {
   }
 }
 
-function engineMemoryKb() {
-  if (process.platform !== 'linux') return null;
+// RSS of the llama-server process(es) owned by THIS run's API
+// process, sampled while the API is alive. Walks /proc from the API
+// pid down through descendants and sums only processes named
+// llama-server. Never sums unrelated processes, and never samples
+// after teardown (the v1.0.0 defect: the engine was already dead and
+// the sum covered every llama-server on the machine). Returns null
+// when nothing owned is measurable; the caller records the method
+// alongside the value so a null is never mistaken for zero.
+function ownedEngineMemoryKb(apiPid) {
+  if (process.platform !== 'linux' || !apiPid) return { kb: null, method: 'not-measured' };
   try {
-    const out = execSync('ps -eo rss,comm', { encoding: 'utf8', timeout: 5000 });
-    let total = 0;
-    for (const line of out.split('\n')) {
-      if (line.includes('llama-server')) total += Number(line.trim().split(/\s+/)[0]) || 0;
+    const stats = new Map();
+    for (const name of fs.readdirSync('/proc')) {
+      if (!/^\d+$/.test(name)) continue;
+      try {
+        const stat = fs.readFileSync(`/proc/${name}/stat`, 'utf8');
+        const close = stat.lastIndexOf(')');
+        const rest = stat.slice(close + 2).split(' ');
+        stats.set(Number(name), {
+          ppid: Number(rest[1]),
+          rssPages: Number(rest[21]),
+          comm: stat.slice(stat.indexOf('(') + 1, close),
+        });
+      } catch { /* Process exited mid-scan; skip it. */ }
     }
-    return total > 0 ? total : null;
-  } catch { return null; }
+    let totalPages = 0;
+    const queue = [apiPid];
+    const seen = new Set([apiPid]);
+    while (queue.length) {
+      const pid = queue.pop();
+      for (const [childPid, info] of stats) {
+        if (info.ppid === pid && !seen.has(childPid)) {
+          seen.add(childPid);
+          queue.push(childPid);
+          if (info.comm === 'llama-server') totalPages += info.rssPages;
+        }
+      }
+    }
+    if (totalPages <= 0) return { kb: null, method: 'owned-descendant-while-alive' };
+    const pageKb = Number(execSync('getconf PAGESIZE', { encoding: 'utf8' }).trim()) / 1024 || 4;
+    return { kb: Math.round(totalPages * pageKb), method: 'owned-descendant-while-alive' };
+  } catch { return { kb: null, method: 'not-measured' }; }
 }
 
 function score(answer, checks) {
@@ -157,13 +198,23 @@ async function runCase(c) {
   while (run.state === 'running') {
     if (Date.now() > deadline) {
       await post(pairing.endpoint, pairing.token, 'mini-cancel', { id }).catch(() => {});
-      return { id: c.id, category: c.category, prompt: c.prompt, answer: run.partialAnswer || '', latencyMs: Date.now() - started, transportError: 'timeout', checks: score(run.partialAnswer || '', c.checks) };
+      // OP-W03: a timed-out run keeps its partial text as a
+      // diagnostic but can never pass, however well the partial
+      // matches the content checks.
+      const scored = score(run.partialAnswer || '', c.checks);
+      return { id: c.id, category: c.category, prompt: c.prompt, answer: run.partialAnswer || '', latencyMs: Date.now() - started, state: 'timeout', error: null, model: null, transportError: 'timeout', checks: { ...scored, pass: false } };
     }
     await new Promise((r) => setTimeout(r, 500));
     run = await post(pairing.endpoint, pairing.token, 'mini-poll', { id });
   }
   await post(pairing.endpoint, pairing.token, 'mini-forget', { id }).catch(() => {});
   const answer = run.response?.answer ?? run.partialAnswer ?? '';
+  // OP-W03: only a clean completion can pass. A terminal error, a
+  // cancelled/incomplete state, or a missing response keeps the case
+  // in the denominator with its diagnostics, but never counts as a
+  // correct completed response.
+  const completedOk = run.state === 'completed' && !run.error && !!run.response;
+  const scored = score(answer, c.checks);
   return {
     id: c.id,
     category: c.category,
@@ -173,11 +224,13 @@ async function runCase(c) {
     state: run.state,
     error: run.error?.message || null,
     model: run.response?.model || null,
-    checks: score(answer, c.checks),
+    checks: { ...scored, pass: completedOk && scored.pass },
   };
 }
 
 const results = [];
+let memoryKb = null;
+let memoryMethod = 'not-measured';
 try {
   await startApi();
   // Warm the engine once with a synthetic greeting so per-case
@@ -190,22 +243,24 @@ try {
     results.push(r);
     console.error(`${r.id}: ${r.checks.pass ? 'PASS' : 'FAIL'} ${r.latencyMs}ms`);
   }
+  // Sample the owned engine while the API (and its child) is alive.
+  ({ kb: memoryKb, method: memoryMethod } = ownedEngineMemoryKb(child?.pid));
 } finally {
   await stopApi();
 }
 
-const memoryKb = engineMemoryKb();
-const passed = results.filter((r) => r.checks.pass).length;
+const passed = results.filter((r) => r.checks.pass && r.state === 'completed' && !r.error && !r.transportError).length;
 const byCategory = {};
 for (const r of results) {
   byCategory[r.category] = byCategory[r.category] || { passed: 0, total: 0 };
   byCategory[r.category].total += 1;
-  if (r.checks.pass) byCategory[r.category].passed += 1;
+  if (r.checks.pass && r.state === 'completed' && !r.error && !r.transportError) byCategory[r.category].passed += 1;
 }
 const latencies = results.map((r) => r.latencyMs).sort((a, b) => a - b);
 const report = {
   rubricVersion: '1.0.0',
   datasetVersion: '1.0.0',
+  runnerVersion: '1.0.1',
   split,
   generatedAt: new Date().toISOString(),
   gitTip: (() => { try { return execSync('git rev-parse HEAD', { cwd: ROOT, encoding: 'utf8' }).trim(); } catch { return null; } })(),
@@ -213,6 +268,7 @@ const report = {
   byCategory,
   medianLatencyMs: latencies.length ? latencies[Math.floor(latencies.length / 2)] : null,
   engineMemoryKb: memoryKb,
+  engineMemoryMethod: memoryMethod,
   results,
 };
 fs.mkdirSync(path.dirname(path.resolve(outPath)), { recursive: true });
