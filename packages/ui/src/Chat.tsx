@@ -398,7 +398,7 @@ export function Chat({
             result: null,
             miniResult: {
               contractVersion: 1,
-              answer: `${describeSetup(ai, mini?.state)} A workspace is open.`,
+              answer: `${describeSetup('help', ai, mini)} A workspace is open.`,
               model: 'ANANSI guidance',
               catalogueVersion: mini?.catalogueVersion ?? 1,
             },

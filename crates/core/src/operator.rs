@@ -641,6 +641,13 @@ pub struct OperatorStateSnapshot {
     pub ai_model: Option<String>,
     pub ai_source: Option<String>,
     pub ui_mode: String,
+    /// The selected Chat mode ("help" or "knowledge"). The mode decides
+    /// which model answers: help is answered by ANANSI Mini, knowledge
+    /// by the separately configured local model. An empty value means
+    /// the caller did not observe a mode; setup answers then describe
+    /// help (the Chat default) and never present the knowledge model
+    /// as the current answerer. See OP-W01.
+    pub chat_mode: String,
 }
 
 #[derive(Debug, Clone)]
@@ -709,20 +716,49 @@ pub fn dispatch(
             }
         }
         OperatorIntent::ReadSetupState => {
-            let model = match (&state.ai_model, &state.ai_source) {
-                (Some(model), Some(source)) => {
-                    format!("Using {model} — on this computer ({source}).")
+            // OP-W01: the selected Chat mode decides the answerer. The
+            // previous version prioritized any configured knowledge
+            // model over Mini in every mode, naming a model that was
+            // not answering when help was selected. Help mode is
+            // Mini-led; the knowledge model is described only as
+            // configured for My knowledge answers. Knowledge mode
+            // names the configured model, or states none is set up.
+            let knowledge_note = match (&state.ai_model, &state.ai_source) {
+                (Some(model), Some(source)) if source == "detected" => format!(
+                    " {model} was detected as an installed model for My knowledge answers; it is not answering here."
+                ),
+                (Some(model), _) => format!(
+                    " {model} is saved for My knowledge answers; it is not answering here."
+                ),
+                (None, _) => String::new(),
+            };
+            let model = if state.chat_mode == "knowledge" {
+                match (&state.ai_model, &state.ai_source) {
+                    (Some(model), Some(source)) if source == "detected" => {
+                        format!("Using {model} — on this computer (detected installed model).")
+                    }
+                    (Some(model), _) => format!("Using {model} — on this computer."),
+                    (None, _) => {
+                        "No model is set up for My knowledge answers yet.".to_string()
+                    }
                 }
-                (Some(model), None) => format!("Using {model} — on this computer."),
-                (None, _) => match state.mini_state.as_str() {
-                    "ready" | "not-started" => {
-                        "Using ANANSI Mini — on this computer, offline.".to_string()
-                    }
+            } else {
+                match state.mini_state.as_str() {
+                    "ready" | "not-started" => format!(
+                        "ANANSI Mini answers help questions here — on this computer, offline.{knowledge_note}"
+                    ),
                     "unavailable" => {
-                        "ANANSI Mini is unavailable. No other model is set up.".to_string()
+                        let knowledge = if state.ai_model.is_some() {
+                            knowledge_note
+                        } else {
+                            " No model is set up for My knowledge answers yet.".to_string()
+                        };
+                        format!("ANANSI Mini is unavailable. Guidance answers like this one need no model.{knowledge}")
                     }
-                    other => format!("ANANSI Mini state: {other}. No other model is set up."),
-                },
+                    other => format!(
+                        "ANANSI Mini is not ready (state: {other}).{knowledge_note}"
+                    ),
+                }
             };
             let workspace = if state.workspace_open {
                 "A workspace is open."
@@ -921,6 +957,7 @@ mod tests {
         let state = OperatorStateSnapshot {
             workspace_open: true,
             mini_state: "ready".to_string(),
+            chat_mode: "help".to_string(),
             ..Default::default()
         };
         let out = dispatch(
@@ -960,6 +997,51 @@ mod tests {
             &catalogue,
         );
         assert_eq!(out.class, OperatorOutcomeClass::NeedInformation);
+    }
+
+    #[test]
+    fn dispatch_read_setup_state_is_mode_aware() {
+        // OP-W01: the selected Chat mode decides the answerer. A saved
+        // knowledge model must never be presented as the current help
+        // answerer, and Mini must never be presented as the knowledge
+        // answerer.
+        let catalogue = load_catalogue().unwrap();
+        let help = OperatorStateSnapshot {
+            workspace_open: true,
+            mini_state: "ready".to_string(),
+            ai_model: Some("knowledge-only:test".to_string()),
+            ai_source: Some("saved".to_string()),
+            chat_mode: "help".to_string(),
+            ..Default::default()
+        };
+        let out = dispatch(&OperatorIntent::ReadSetupState, &help, &catalogue);
+        assert!(out.message.starts_with("ANANSI Mini answers help questions here"));
+        assert!(out.message.contains("is saved for My knowledge answers; it is not answering here"));
+        assert!(!out.message.contains("Using knowledge-only:test"));
+
+        let knowledge = OperatorStateSnapshot {
+            chat_mode: "knowledge".to_string(),
+            ..help.clone()
+        };
+        let out = dispatch(&OperatorIntent::ReadSetupState, &knowledge, &catalogue);
+        assert!(out.message.starts_with("Using knowledge-only:test"));
+
+        let knowledge_no_model = OperatorStateSnapshot {
+            ai_model: None,
+            ai_source: None,
+            ..knowledge.clone()
+        };
+        let out = dispatch(&OperatorIntent::ReadSetupState, &knowledge_no_model, &catalogue);
+        assert!(out.message.contains("No model is set up for My knowledge answers yet."));
+        assert!(!out.message.contains("ANANSI Mini answers"));
+
+        let help_unavailable = OperatorStateSnapshot {
+            mini_state: "unavailable".to_string(),
+            ..help.clone()
+        };
+        let out = dispatch(&OperatorIntent::ReadSetupState, &help_unavailable, &catalogue);
+        assert!(out.message.starts_with("ANANSI Mini is unavailable."));
+        assert!(out.message.contains("need no model"));
     }
 
     #[test]

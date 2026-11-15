@@ -58,18 +58,49 @@ test('guidance terms cover every catalogue entry', () => {
   }
 });
 
-test('describeSetup mirrors the Chat header wording', () => {
+test('describeSetup is mode-aware: help answers name Mini, knowledge answers name the configured model', () => {
+  // OP-W01 CORRECTION (2026-11-15): the previous expectations encoded
+  // a faulty priority — any saved/detected knowledge model beat Mini
+  // in every mode, so with ANANSI help selected the guidance answer
+  // named a model that was not answering. The assertions below
+  // replace that priority deliberately: the selected mode decides
+  // the answerer, and the knowledge model is described only as
+  // configured for My knowledge answers when help is selected.
+  const saved = { endpoint: 'http://127.0.0.1:11434', model: 'qwen3:8b', source: 'saved' as const };
+  const detected = { endpoint: 'http://127.0.0.1:11434', model: 'qwen3:8b', source: 'detected' as const };
   assert.equal(
-    describeSetup({ endpoint: 'http://127.0.0.1:11434', model: 'qwen3:8b', source: 'saved' }, 'ready'),
+    describeSetup('help', saved, { state: 'ready' }),
+    'ANANSI Mini answers help questions here — on this computer, offline. qwen3:8b is saved for My knowledge answers; it is not answering here.',
+  );
+  assert.equal(
+    describeSetup('help', detected, { state: 'not-started' }),
+    'ANANSI Mini answers help questions here — on this computer, offline. qwen3:8b was detected as an installed model for My knowledge answers; it is not answering here.',
+  );
+  assert.equal(
+    describeSetup('help', null, { state: 'ready' }),
+    'ANANSI Mini answers help questions here — on this computer, offline.',
+  );
+  assert.equal(
+    describeSetup('help', saved, { state: 'unavailable', reason: 'ANANSI Mini is not installed on this computer.' }),
+    'ANANSI Mini is unavailable: ANANSI Mini is not installed on this computer. Guidance answers like this one need no model. qwen3:8b is saved for My knowledge answers; it is not answering here.',
+  );
+  assert.equal(
+    describeSetup('help', null, { state: 'unavailable', reason: 'ANANSI Mini is not installed on this computer.' }),
+    'ANANSI Mini is unavailable: ANANSI Mini is not installed on this computer. Guidance answers like this one need no model. No model is set up for My knowledge answers yet.',
+  );
+  assert.equal(describeSetup('help', saved, null), 'Your AI setup is still loading. Try again in a moment.');
+  assert.equal(
+    describeSetup('knowledge', saved, { state: 'ready' }),
     'Using qwen3:8b — on this computer.',
   );
   assert.equal(
-    describeSetup({ endpoint: 'http://127.0.0.1:11434', model: 'qwen3:8b', source: 'detected' }, 'ready'),
+    describeSetup('knowledge', detected, { state: 'ready' }),
     'Using qwen3:8b — on this computer (detected installed model).',
   );
-  assert.equal(describeSetup(null, 'ready'), 'Using ANANSI Mini — on this computer, offline.');
-  assert.equal(describeSetup(null, 'not-started'), 'Using ANANSI Mini — on this computer, offline.');
-  assert.equal(describeSetup(null, 'unavailable'), 'ANANSI Mini is unavailable, and no other model is set up.');
+  assert.equal(
+    describeSetup('knowledge', null, { state: 'ready' }),
+    'No model is set up for My knowledge answers yet.',
+  );
 });
 
 test('formatExplainAnswer carries purpose, prerequisites, results, and status', () => {

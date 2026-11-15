@@ -159,13 +159,49 @@ export function matchGuidanceRequest(text: string): GuidanceRequest | null {
   return null;
 }
 
-/// The model line, using the same wording as the Chat header. The caller
-/// owns the state; this function only formats what was already observed.
-export function describeSetup(ai: ResolvedAi | null, miniState: string | undefined): string {
-  if (ai) return `Using ${ai.model} — on this computer${ai.source === 'detected' ? ' (detected installed model)' : ''}.`;
-  if (miniState === 'ready' || miniState === 'not-started') return 'Using ANANSI Mini — on this computer, offline.';
-  if (miniState === 'unavailable') return 'ANANSI Mini is unavailable, and no other model is set up.';
-  return 'Your AI setup is still loading. Try again in a moment.';
+/// The model line for the SELECTED Chat mode, using observed state
+/// only. The mode decides the answerer: ANANSI help is answered by
+/// ANANSI Mini, My knowledge by the separately saved/detected local
+/// model. The knowledge model is never presented as the current help
+/// answerer, and Mini is never presented as the knowledge answerer;
+/// configured/available and actually-used are kept apart in the
+/// wording. `mini` carries the observed Mini status (state + reason);
+/// a null status means the setup is still loading. This function only
+/// formats what was already observed — it starts nothing and probes
+/// nothing.
+///
+/// OP-W01 correction: the previous version prioritized any saved or
+/// detected knowledge model over Mini in every mode, so with ANANSI
+/// help selected and Mini available it answered "Using
+/// <knowledge model>" — naming a model that was not answering. The
+/// unit expectations that encoded that priority were corrected with
+/// this change; see operator-guidance.test.ts.
+export function describeSetup(
+  mode: 'help' | 'knowledge',
+  ai: ResolvedAi | null,
+  mini: { state: string; reason?: string | null } | null,
+): string {
+  const knowledgeNote = ai
+    ? ai.source === 'detected'
+      ? ` ${ai.model} was detected as an installed model for My knowledge answers; it is not answering here.`
+      : ` ${ai.model} is saved for My knowledge answers; it is not answering here.`
+    : '';
+  if (mode === 'knowledge') {
+    if (ai) {
+      return `Using ${ai.model} — on this computer${ai.source === 'detected' ? ' (detected installed model)' : ''}.`;
+    }
+    return 'No model is set up for My knowledge answers yet.';
+  }
+  if (!mini) return 'Your AI setup is still loading. Try again in a moment.';
+  if (mini.state === 'ready' || mini.state === 'not-started') {
+    return `ANANSI Mini answers help questions here — on this computer, offline.${knowledgeNote}`;
+  }
+  if (mini.state === 'unavailable') {
+    const reason = mini.reason ? `: ${mini.reason}` : '';
+    const knowledge = ai ? knowledgeNote : ' No model is set up for My knowledge answers yet.';
+    return `ANANSI Mini is unavailable${reason} Guidance answers like this one need no model.${knowledge}`;
+  }
+  return `ANANSI Mini is not ready (state: ${mini.state}).${knowledgeNote}`;
 }
 
 /// Format one catalogue entry as a deterministic guidance answer.
