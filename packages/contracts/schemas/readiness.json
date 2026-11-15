@@ -14129,13 +14129,13 @@
       "answer": {
         "type": "string"
       },
-      "contractVersion": {
+      "catalogueVersion": {
         "format": "uint8",
         "maximum": 255,
         "minimum": 0,
         "type": "integer"
       },
-      "helpPackVersion": {
+      "contractVersion": {
         "format": "uint8",
         "maximum": 255,
         "minimum": 0,
@@ -14149,7 +14149,7 @@
       "contractVersion",
       "answer",
       "model",
-      "helpPackVersion"
+      "catalogueVersion"
     ],
     "title": "MiniResponse",
     "type": "object"
@@ -14221,13 +14221,13 @@
           "answer": {
             "type": "string"
           },
-          "contractVersion": {
+          "catalogueVersion": {
             "format": "uint8",
             "maximum": 255,
             "minimum": 0,
             "type": "integer"
           },
-          "helpPackVersion": {
+          "contractVersion": {
             "format": "uint8",
             "maximum": 255,
             "minimum": 0,
@@ -14241,7 +14241,7 @@
           "contractVersion",
           "answer",
           "model",
-          "helpPackVersion"
+          "catalogueVersion"
         ],
         "type": "object"
       }
@@ -14361,13 +14361,13 @@
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "additionalProperties": false,
     "properties": {
-      "contractVersion": {
+      "catalogueVersion": {
         "format": "uint8",
         "maximum": 255,
         "minimum": 0,
         "type": "integer"
       },
-      "helpPackVersion": {
+      "contractVersion": {
         "format": "uint8",
         "maximum": 255,
         "minimum": 0,
@@ -14392,7 +14392,7 @@
     "required": [
       "contractVersion",
       "state",
-      "helpPackVersion"
+      "catalogueVersion"
     ],
     "title": "MiniStatusResponse",
     "type": "object"
@@ -14463,6 +14463,167 @@
       "id"
     ],
     "title": "OpenWorkspaceRequest",
+    "type": "object"
+  },
+  "OperatorExplainEntry": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "labels": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "prerequisites": {
+        "type": "string"
+      },
+      "purpose": {
+        "type": "string"
+      },
+      "results": {
+        "type": "string"
+      },
+      "status": {
+        "type": "string"
+      },
+      "title": {
+        "type": "string"
+      },
+      "view": {
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "id",
+      "title",
+      "status",
+      "purpose",
+      "labels",
+      "prerequisites",
+      "results"
+    ],
+    "title": "OperatorExplainEntry",
+    "type": "object"
+  },
+  "OperatorExplainRequest": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "capabilityId": {
+        "default": null,
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "contractVersion": {
+        "format": "uint8",
+        "maximum": 255,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "query": {
+        "default": null,
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "contractVersion"
+    ],
+    "title": "OperatorExplainRequest",
+    "type": "object"
+  },
+  "OperatorExplainResponse": {
+    "$defs": {
+      "OperatorExplainEntry": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "labels": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "prerequisites": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "results": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "view": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "status",
+          "purpose",
+          "labels",
+          "prerequisites",
+          "results"
+        ],
+        "type": "object"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "catalogueVersion": {
+        "format": "uint8",
+        "maximum": 255,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "contractVersion": {
+        "format": "uint8",
+        "maximum": 255,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "entries": {
+        "items": {
+          "$ref": "#/$defs/OperatorExplainEntry"
+        },
+        "type": "array"
+      },
+      "outcome": {
+        "description": "One of the six operator outcome classes (see\n`OperatorOutcomeClass::slug`).",
+        "type": "string"
+      }
+    },
+    "required": [
+      "contractVersion",
+      "outcome",
+      "entries",
+      "catalogueVersion"
+    ],
+    "title": "OperatorExplainResponse",
     "type": "object"
   },
   "OpportunitiesGenerateStartRequest": {

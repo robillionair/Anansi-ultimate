@@ -22,7 +22,6 @@ use std::{
 #[path = "mini_approved.rs"]
 mod approved;
 
-pub const MINI_HELP_PACK_VERSION: u8 = 1;
 pub const MINI_MAX_OUTPUT_TOKENS: u32 = 320;
 const MINI_MAX_RUNS: usize = 4;
 const MINI_RUN_TTL_SECS: u64 = 600;
@@ -58,7 +57,7 @@ pub struct MiniResponse {
     pub contract_version: u8,
     pub answer: String,
     pub model: String,
-    pub help_pack_version: u8,
+    pub catalogue_version: u8,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
@@ -84,70 +83,18 @@ pub struct MiniStatusResponse {
     pub contract_version: u8,
     pub state: String,
     pub model: Option<String>,
-    pub help_pack_version: u8,
+    pub catalogue_version: u8,
     pub reason: Option<String>,
 }
 
-// ------------------------------------------------------------- help pack
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct MiniHelpPackEntry {
-    key: String,
-    title: String,
-    body: String,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct MiniHelpPack {
-    version: u8,
-    persona: String,
-    entries: Vec<MiniHelpPackEntry>,
-}
-
-const MINI_HELP_PACK_JSON: &str = include_str!("mini_help_pack.json");
-
-fn load_help_pack() -> Result<MiniHelpPack, CommandError> {
-    let pack: MiniHelpPack = serde_json::from_str(MINI_HELP_PACK_JSON).map_err(|_| {
-        CommandError::new(
-            ErrorCode::InvalidRequest,
-            "ANANSI Mini help content is unavailable.",
-        )
-    })?;
-    if pack.version != MINI_HELP_PACK_VERSION
-        || pack.persona.trim().is_empty()
-        || pack.entries.is_empty()
-    {
-        return Err(CommandError::new(
-            ErrorCode::InvalidRequest,
-            "ANANSI Mini help content is unavailable.",
-        ));
-    }
-    // Keys identify shipped capabilities (checked against the UI by the
-    // node suite); they must be present and unique.
-    let mut keys = std::collections::HashSet::new();
-    for entry in &pack.entries {
-        if entry.key.trim().is_empty() || !keys.insert(entry.key.clone()) {
-            return Err(CommandError::new(
-                ErrorCode::InvalidRequest,
-                "ANANSI Mini help content is unavailable.",
-            ));
-        }
-    }
-    Ok(pack)
-}
-
-fn build_system_prompt(pack: &MiniHelpPack) -> String {
-    let mut prompt = String::from(pack.persona.trim());
-    prompt.push_str(
-        "\n\nANANSI facts. Only these statements about the app are true; do not invent others:\n",
-    );
-    for entry in &pack.entries {
-        prompt.push_str(&format!("- {}: {}\n", entry.title, entry.body));
-    }
-    prompt
-}
+// ------------------------------------------- capability catalogue (operator)
+//
+// Mini help prompts are grounded in the versioned operator catalogue
+// (crate::operator). The small hand-maintained help pack it replaces
+// is gone: retrieval selects the entries relevant to each prompt, so
+// the catalogue can cover the whole application without crowding the
+// 2048-token context. See operator.rs for the loader, retrieval, and
+// the drift checks that keep the catalogue honest.
 
 #[derive(Serialize)]
 struct MiniChatMessage {
@@ -156,13 +103,13 @@ struct MiniChatMessage {
 }
 
 fn build_mini_messages(
-    pack: &MiniHelpPack,
+    catalogue: &crate::operator::OperatorCatalogue,
     context: &[(String, String)],
     prompt: &str,
 ) -> Vec<MiniChatMessage> {
     let mut messages = vec![MiniChatMessage {
         role: "system",
-        content: build_system_prompt(pack),
+        content: crate::operator::build_catalogue_system_prompt(catalogue, prompt),
     }];
     for (question, answer) in context {
         messages.push(MiniChatMessage {
@@ -763,7 +710,7 @@ pub(crate) type MiniRuns = Arc<Mutex<HashMap<String, MiniRun>>>;
 fn run_mini_once(
     port: u16,
     manifest: &MiniManifest,
-    pack: &MiniHelpPack,
+    catalogue: &crate::operator::OperatorCatalogue,
     context: &[(String, String)],
     prompt: &str,
     control: &Control,
@@ -774,7 +721,7 @@ fn run_mini_once(
             "Mini run cancelled.",
         ));
     }
-    let messages = build_mini_messages(pack, context, prompt);
+    let messages = build_mini_messages(catalogue, context, prompt);
     let body = serde_json::json!({
         "model": manifest.model.id,
         "messages": messages,
@@ -812,7 +759,7 @@ fn run_mini_once(
                 contract_version: 1,
                 answer,
                 model: "ANANSI Mini".to_string(),
-                help_pack_version: MINI_HELP_PACK_VERSION,
+                catalogue_version: crate::operator::OPERATOR_CATALOGUE_VERSION,
             })
         }
         Ok((status, _)) => Err(CommandError::new(
@@ -842,7 +789,7 @@ impl Core {
             ));
         }
         let context = validate_mini_context(&request.conversation_context)?;
-        let pack = load_help_pack()?;
+        let catalogue = crate::operator::load_catalogue()?;
         let dir = mini_assets_dir();
         let canonical = std::fs::canonicalize(&dir).unwrap_or(dir);
         let (port, manifest) = ensure_mini_engine(&self.mini_engine, &canonical)?;
@@ -879,7 +826,14 @@ impl Core {
         let run_id = id.clone();
         let prompt_owned = prompt.to_string();
         std::thread::spawn(move || {
-            let response = run_mini_once(port, &manifest, &pack, &context, &prompt_owned, &control);
+            let response = run_mini_once(
+                port,
+                &manifest,
+                &catalogue,
+                &context,
+                &prompt_owned,
+                &control,
+            );
             if let Ok(mut runs) = core.mini_runs.lock()
                 && let Some(run) = runs.get_mut(&run_id)
             {
@@ -1006,7 +960,7 @@ impl Core {
             contract_version: 1,
             state: state_name.to_string(),
             model,
-            help_pack_version: MINI_HELP_PACK_VERSION,
+            catalogue_version: crate::operator::OPERATOR_CATALOGUE_VERSION,
             reason,
         })
     }
@@ -1059,29 +1013,32 @@ mod tests {
     }
 
     #[test]
-    fn help_pack_loads_and_covers_the_spike_failures() {
-        let pack = load_help_pack().expect("embedded help pack parses");
-        assert_eq!(pack.version, MINI_HELP_PACK_VERSION);
-        assert_eq!(pack.entries.len(), 12);
-        assert!(pack.persona.contains("ANANSI Mini"));
-        let system = build_system_prompt(&pack);
+    fn catalogue_loads_and_retrieval_covers_the_spike_failures() {
+        let catalogue = crate::operator::load_catalogue().expect("embedded catalogue parses");
+        assert_eq!(
+            catalogue.version,
+            crate::operator::OPERATOR_CATALOGUE_VERSION
+        );
+        assert!(catalogue.persona.contains("ANANSI Mini"));
         // F4: identity is a small assistant, not the app.
-        assert!(system.contains("not the ANANSI app itself"));
-        // F1: exact Save-as-note placement.
-        assert!(system.contains("appears under an answer in Chat"));
-        // F2: setup deflects to the deterministic UI, never narrates keys.
-        assert!(system.contains("open Settings, then AI setup"));
-        // F3: backup/restore kept distinct.
-        assert!(system.contains("Exporting a backup does not create a new workspace"));
+        assert!(catalogue.persona.contains("not the ANANSI app itself"));
         // Negative constraints: no invented collaboration.
-        assert!(system.contains("no user-to-user chat"));
+        assert!(catalogue.persona.contains("no user-to-user chat"));
+        // F2: setup deflects to the deterministic UI, never narrates keys.
+        assert!(catalogue.persona.contains("open Settings, then AI setup"));
+        // F1: exact Save-as-note placement, surfaced by retrieval.
+        let system = crate::operator::build_catalogue_system_prompt(&catalogue, "save as note");
+        assert!(system.contains("appears under an answer in Chat"));
+        // F3: backup/restore kept distinct, surfaced by retrieval.
+        let system = crate::operator::build_catalogue_system_prompt(&catalogue, "backups");
+        assert!(system.contains("Exporting a backup does not create a new workspace"));
     }
 
     #[test]
     fn mini_messages_order_system_context_then_prompt() {
-        let pack = load_help_pack().unwrap();
+        let catalogue = crate::operator::load_catalogue().unwrap();
         let context = vec![("Hello".to_string(), "Hi there".to_string())];
-        let messages = build_mini_messages(&pack, &context, "What can you do?");
+        let messages = build_mini_messages(&catalogue, &context, "What can you do?");
         assert_eq!(messages[0].role, "system");
         assert_eq!(messages[1].role, "user");
         assert_eq!(messages[1].content, "Hello");
@@ -1333,7 +1290,10 @@ mod tests {
         if status.state == "unavailable" {
             assert!(status.reason.as_ref().is_some_and(|r| !r.is_empty()));
         }
-        assert_eq!(status.help_pack_version, MINI_HELP_PACK_VERSION);
+        assert_eq!(
+            status.catalogue_version,
+            crate::operator::OPERATOR_CATALOGUE_VERSION
+        );
         // No engine was spawned by the status read.
         assert!(core.mini_engine.lock().unwrap().child.is_none());
     }
@@ -1377,9 +1337,9 @@ mod tests {
         let sse = "data: {\"choices\":[{\"delta\":{\"content\":\"Hello\"}}]}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\" Mini\"}}]}\n\ndata: [DONE]\n\n".to_string();
         let (port, handle) = fake_sse_server(sse);
         let manifest = test_manifest();
-        let pack = load_help_pack().unwrap();
+        let catalogue = crate::operator::load_catalogue().unwrap();
         let control = Control::default();
-        let response = run_mini_once(port, &manifest, &pack, &[], "Hello", &control).unwrap();
+        let response = run_mini_once(port, &manifest, &catalogue, &[], "Hello", &control).unwrap();
         assert_eq!(response.answer, "Hello Mini");
         assert_eq!(response.model, "ANANSI Mini");
         assert!(control.finished.load(Ordering::SeqCst));
@@ -1399,12 +1359,12 @@ mod tests {
             }
         });
         let manifest = test_manifest();
-        let pack = load_help_pack().unwrap();
+        let catalogue = crate::operator::load_catalogue().unwrap();
         let control = Arc::new(Control::default());
         let worker_control = control.clone();
         let started = Instant::now();
         let worker = std::thread::spawn(move || {
-            run_mini_once(port, &manifest, &pack, &[], "Hello", &worker_control)
+            run_mini_once(port, &manifest, &catalogue, &[], "Hello", &worker_control)
         });
         std::thread::sleep(Duration::from_millis(200));
         control.cancel();

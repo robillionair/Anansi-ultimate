@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { AskResponse, Client, ConversationTurn, LocalAiChoice, MiniResponse, MiniStatusResponse } from '@anansi/contracts';
 import { AnswerView } from './AnswerView';
 import { suggestInstalledChoice } from './LocalAiSetup';
+import { describeSetup, formatExplainAnswer, matchGuidanceRequest } from './operatorGuidance';
 import type { View } from './Navigation';
 
 export const CHAT_EMBEDDING_MODEL = 'all-minilm:22m';
@@ -51,6 +52,10 @@ export type ChatMessage = {
   error: string;
   context: ConversationTurn[];
   savedNote: boolean;
+  // Deterministic guidance answers (operator catalogue / observed setup
+  // state) carry no model provenance: no Save as note, no Retry.
+  deterministic?: boolean;
+  guidanceView?: View | null;
 };
 
 function explainError(message: string): string {
@@ -143,7 +148,7 @@ export function Chat({
             contractVersion: 1,
             state: 'unavailable',
             model: null,
-            helpPackVersion: 1,
+            catalogueVersion: 1,
             reason: 'ANANSI Mini status could not be read.',
           });
         }
@@ -165,7 +170,7 @@ export function Chat({
         contractVersion: 1,
         state: 'unavailable',
         model: null,
-        helpPackVersion: 1,
+        catalogueVersion: 1,
         reason: 'ANANSI Mini status could not be read.',
       });
     } finally {
@@ -308,9 +313,113 @@ export function Chat({
     }
   }
 
+  // Deterministic guidance (Checkpoint 1): a small exact set of
+  // requests is answered from observed state and the operator
+  // catalogue, with no inference. A failed catalogue read falls
+  // through to Mini so a local hiccup never blocks the user.
+  async function runGuidanceExplain(question: string, query: string, id: number) {
+    const myEpoch = ++epoch.current;
+    cancelled.current = false;
+    setBusy(true);
+    setNotice('');
+    setStatusText('Sending…');
+    try {
+      const explained = await client.operatorExplain({ query });
+      if (cancelled.current || epoch.current !== myEpoch) return;
+      const entry = explained.entries[0];
+      if (!entry || explained.outcome !== 'completed') {
+        patchMessage(id, {
+          state: 'done',
+          miniResult: {
+            contractVersion: 1,
+            answer: 'I don\'t know a capability by that name in this version of ANANSI. Try naming a screen, like Documents or Backups.',
+            model: 'ANANSI guidance',
+            catalogueVersion: explained.catalogueVersion,
+          },
+          partial: '',
+          deterministic: true,
+        });
+        setStatusText('Answer complete.');
+        return;
+      }
+      patchMessage(id, {
+        state: 'done',
+        miniResult: {
+          contractVersion: 1,
+          answer: formatExplainAnswer(entry),
+          model: 'ANANSI guidance',
+          catalogueVersion: explained.catalogueVersion,
+        },
+        partial: '',
+        deterministic: true,
+        guidanceView: (entry.view ?? null) as View | null,
+      });
+      setStatusText('Answer complete.');
+    } catch {
+      if (epoch.current === myEpoch && !cancelled.current) {
+        // Catalogue read failed: fall through to Mini.
+        setMessages((old) => old.filter((m) => m.id !== id));
+        const retryId = nextId.current++;
+        setMessages((old) => [
+          ...old,
+          { id: retryId, kind: mode, question, state: 'running', partial: '', result: null, miniResult: null, error: '', context: [], savedNote: false },
+        ]);
+        void runHelp(question, [], retryId);
+        return;
+      }
+    } finally {
+      if (epoch.current === myEpoch) setBusy(false);
+    }
+  }
+
   function submitDraft() {
     const trimmed = draft.trim();
     if (!trimmed || busy) return;
+    if (mode === 'help') {
+      const guidance = matchGuidanceRequest(trimmed);
+      if (guidance?.kind === 'navigate') {
+        setDraft('');
+        onNavigate(guidance.view);
+        return;
+      }
+      if (guidance?.kind === 'model') {
+        const id = nextId.current++;
+        setMessages((old) => [
+          ...old,
+          {
+            id,
+            kind: mode,
+            question: trimmed,
+            state: 'done',
+            partial: '',
+            result: null,
+            miniResult: {
+              contractVersion: 1,
+              answer: `${describeSetup(ai, mini?.state)} A workspace is open.`,
+              model: 'ANANSI guidance',
+              catalogueVersion: mini?.catalogueVersion ?? 1,
+            },
+            error: '',
+            context: [],
+            savedNote: false,
+            deterministic: true,
+          },
+        ]);
+        setDraft('');
+        setStatusText('Answer complete.');
+        return;
+      }
+      if (guidance?.kind === 'explain') {
+        const id = nextId.current++;
+        setMessages((old) => [
+          ...old,
+          { id, kind: mode, question: trimmed, state: 'running', partial: '', result: null, miniResult: null, error: '', context: [], savedNote: false },
+        ]);
+        setDraft('');
+        void runGuidanceExplain(trimmed, guidance.query, id);
+        return;
+      }
+    }
     const context = followUpContext(messages, mode);
     const id = nextId.current++;
     setMessages((old) => [
@@ -495,7 +604,7 @@ export function Chat({
                   </div>
                 </>
               )}
-              {message.state === 'done' && message.kind === 'help' && message.miniResult && (
+              {message.state === 'done' && message.kind === 'help' && message.miniResult && !message.deterministic && (
                 <>
                   <section className="chat-mini-answer" aria-label="ANANSI Mini answer">
                     <h3>ANANSI Mini</h3>
@@ -513,6 +622,18 @@ export function Chat({
                     </button>
                   </div>
                 </>
+              )}
+              {message.state === 'done' && message.deterministic && message.miniResult && (
+                <section className="chat-mini-answer" aria-label="ANANSI guidance answer">
+                  <h3>ANANSI guidance</h3>
+                  <p>{message.miniResult.answer}</p>
+                  <p className="help">Answered directly from ANANSI’s built-in guide and the current setup, without the model. No message was sent anywhere.</p>
+                  {message.guidanceView && (
+                    <div className="actions">
+                      <button type="button" className="secondary" onClick={() => onNavigate(message.guidanceView!)}>Open this screen</button>
+                    </div>
+                  )}
+                </section>
               )}
               {message.state === 'stopped' && (
                 <div role="status">

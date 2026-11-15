@@ -719,6 +719,16 @@ impl Core {
                 serde_json::to_value(self.control_mini(operation, request)?)
                     .map_err(|_| crate::storage::unavailable())
             }
+            "operator-explain" => {
+                let request = serde_json::from_value(value).map_err(|_| {
+                    CommandError::new(
+                        ErrorCode::InvalidRequest,
+                        "Use a supported operator explain request.",
+                    )
+                })?;
+                serde_json::to_value(crate::operator::explain(request)?)
+                    .map_err(|_| crate::storage::unavailable())
+            }
             "discovery" => {
                 let req: AiDiscoveryRequest = serde_json::from_value(value).map_err(|_| {
                     CommandError::new(

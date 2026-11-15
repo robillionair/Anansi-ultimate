@@ -3739,8 +3739,8 @@ export interface LifecycleChange {
 }
 export interface MiniResponse {
   answer: string;
+  catalogueVersion: number;
   contractVersion: number;
-  helpPackVersion: number;
   model: string;
 }
 export interface MiniRunRequest {
@@ -3762,8 +3762,8 @@ export interface CommandError {
 }
 export interface MiniResponse {
   answer: string;
+  catalogueVersion: number;
   contractVersion: number;
-  helpPackVersion: number;
   model: string;
 }
 export interface MiniStartRequest {
@@ -3779,8 +3779,8 @@ export interface MiniStatusRequest {
   contractVersion: number;
 }
 export interface MiniStatusResponse {
+  catalogueVersion: number;
   contractVersion: number;
-  helpPackVersion: number;
   model?: string | null;
   reason?: string | null;
   state: string;
@@ -3797,6 +3797,41 @@ export interface ModelRecommendation {
 export interface OpenWorkspaceRequest {
   contractVersion: number;
   id: string;
+}
+export interface OperatorExplainEntry {
+  id: string;
+  labels: string[];
+  prerequisites: string;
+  purpose: string;
+  results: string;
+  status: string;
+  title: string;
+  view?: string | null;
+}
+export interface OperatorExplainRequest {
+  capabilityId?: string | null;
+  contractVersion: number;
+  query?: string | null;
+}
+export interface OperatorExplainResponse {
+  catalogueVersion: number;
+  contractVersion: number;
+  entries: OperatorExplainEntry[];
+  /**
+   * One of the six operator outcome classes (see
+   * `OperatorOutcomeClass::slug`).
+   */
+  outcome: string;
+}
+export interface OperatorExplainEntry {
+  id: string;
+  labels: string[];
+  prerequisites: string;
+  purpose: string;
+  results: string;
+  status: string;
+  title: string;
+  view?: string | null;
 }
 export interface OpportunitiesGenerateStartRequest {
   contractVersion?: number;

@@ -106,7 +106,7 @@ function answered(answer: string): any {
 }
 
 function miniAnswered(answer: string): any {
-  return { contractVersion: 1, answer, model: 'ANANSI Mini', helpPackVersion: 1 };
+  return { contractVersion: 1, answer, model: 'ANANSI Mini', catalogueVersion: 1 };
 }
 
 test('follow-up context keeps only the last three completed answers', () => {

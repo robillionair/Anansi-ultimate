@@ -114,6 +114,7 @@ pub fn command_path(path: &str) -> bool {
             | "/v1/ai/mini-poll"
             | "/v1/ai/mini-cancel"
             | "/v1/ai/mini-forget"
+            | "/v1/ai/operator-explain"
             | "/v1/ai/providers-catalog"
             | "/v1/ai/providers-configure"
             | "/v1/ai/providers-configure-add"
