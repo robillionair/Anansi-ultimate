@@ -407,3 +407,49 @@ Checkpoints 2–4 not started."
   in §4.
 - Variant B engine memory was not recorded (null); reported as
   not measured, not zero-filled or carried over.
+
+## 10. Corrections addendum — 2026-11-15 repair (OP-W03 follow-up)
+
+The original sections above are preserved as written. The three
+interpretations below are corrected by this addendum; the raw
+records are unchanged.
+
+1. ENGINE MEMORY WITHDRAWN. The §4 figure "engine 517,604 KiB"
+   for variant A is WITHDRAWN as a reliable owned-engine
+   measurement. Runner v1.0.0 sampled RSS AFTER the API was
+   stopped (the engine was already dead) and summed EVERY
+   `llama-server` process on the machine, owned or not. The raw
+   value stays in `evals/operator/results/variant-a.json`
+   (byte-identical, preserved); it must not be read as the memory
+   of the engine that served run A. Runner v1.0.1 samples only
+   descendants of its own API process while the API is alive, and
+   records the method (`engineMemoryMethod`) with the value.
+
+2. INTERRUPTED-RUN FLIPS: VERDICT LINES RETAINED, ANSWERS NOT.
+   The §4/§9 statements that the interrupted B run left "no
+   output file" and that its "partial results were discarded"
+   need the precise qualifier the Windows review asked for: the
+   run wrote no REPORT file and no per-case ANSWERS were
+   retained, but the runner's per-case verdict lines (PASS/FAIL
+   + latency for T01–T18) survive in the retained execution log,
+   and the 6-flip comparison against the completed B report
+   (T04, T06, T10, T13, T16, T17) was verified mechanically
+   against those lines during the repair. The verdict lines are
+   reproduced in the repair handoff
+   (`anansi-operator-checkpoint1-repair-delivery.md`). What the
+   evidence does NOT support is a content-level comparison of
+   the two runs or a quantified validated noise threshold: the
+   intermediate answers are gone, the sample is one interrupted
+   run of 18 cases, and the observation stays author-reported
+   with retained verdict lines — not an independently verified
+   noise measurement.
+
+3. TRAINING FIGURES ARE ESTIMATES. The resource, throughput,
+   and GPU-hour statements in `evals/operator/training-recipe.md`
+   (and summarized in §4) are ESTIMATES, not measurements: no
+   training run was attempted and no GPU run exists. The recipe
+   was corrected in the repair to label them as estimates and to
+   fix the batch-size statement — effective batch size does not
+   determine the microbatch working set (gradient accumulation
+   decouples them). No training run or GPU guarantee is claimed.
+
