@@ -504,8 +504,15 @@ export function Chat({
 
   const noAi = !resolving && !ai;
   const miniUnavailable = !miniResolving && mini?.state === 'unavailable';
-  const miniReady = mini?.state === 'ready' || mini?.state === 'not-started';
-  const cannotAnswer = mode === 'knowledge' ? noAi || resolving : !miniReady;
+  // OP-W02: in help mode the composer stays usable once the Mini
+  // status is known, even when Mini is unavailable — deterministic
+  // guidance (navigation, model, capability explanations) needs no
+  // inference. General questions still reach the backend, which
+  // refuses before any spawn when assets are missing or tampered;
+  // the engine-restart path (a stopped engine restarts on send) is
+  // preserved because the backend stays the source of truth.
+  // Knowledge mode is unchanged: no model means no answers.
+  const cannotAnswer = mode === 'knowledge' ? noAi || resolving : miniResolving;
   return (
     <div className="chat-view" aria-label="Chat">
       <section className="card chat-white" aria-labelledby="chat-title">
@@ -561,7 +568,7 @@ export function Chat({
               <button type="button" onClick={() => void refreshMiniStatus()} disabled={miniResolving}>Check again</button>
               <button type="button" className="secondary" onClick={() => onNavigate('settings')}>Open AI setup</button>
             </div>
-            <p>You can still switch to My knowledge above if a local model is set up.</p>
+            <p>You can still ask what something in ANANSI does, ask which model you are using, or ask to open a screen — those answers come from the built-in guide and need no model. You can also switch to My knowledge above if a local model is set up.</p>
           </div>
         )}
         {mode === 'knowledge' && noAi && !emptyDismissed && (
