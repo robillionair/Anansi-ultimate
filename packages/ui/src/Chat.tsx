@@ -28,7 +28,10 @@ export function resolveChatAi(
 /// Build the bounded follow-up context for one mode: the last completed
 /// answers of that mode only. Help and knowledge turns never mix — each
 /// mode's context is its own conversation. Stopped, failed, offline, and
-/// insufficient-evidence attempts contribute nothing.
+/// insufficient-evidence attempts contribute nothing. Deterministic
+/// guidance answers are included deliberately: they are visible turns
+/// whose text is accurate catalogue/setup wording, so a follow-up Mini
+/// answer stays grounded on what the user already saw.
 export function followUpContext(messages: ChatMessage[], mode: ChatMode = 'knowledge'): ConversationTurn[] {
   const answered = messages.filter((m) => {
     if (m.kind !== mode || m.state !== 'done') return false;
@@ -626,7 +629,9 @@ export function Chat({
               {message.state === 'done' && message.deterministic && message.miniResult && (
                 <section className="chat-mini-answer" aria-label="ANANSI guidance answer">
                   <h3>ANANSI guidance</h3>
-                  <p>{message.miniResult.answer}</p>
+                  {message.miniResult.answer.split('\n\n').map((paragraph, index) => (
+                    <p key={index}>{paragraph}</p>
+                  ))}
                   <p className="help">Answered directly from ANANSI’s built-in guide and the current setup, without the model. No message was sent anywhere.</p>
                   {message.guidanceView && (
                     <div className="actions">
