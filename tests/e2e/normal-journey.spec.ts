@@ -141,6 +141,48 @@ test('normal journey: choose AI, grounded chat, knowledge, create, restart', asy
     }
   });
 
+  // Host-independent discovery fixture (journey follow-up): the
+  // first inspection — no custom endpoints — is answered with an
+  // empty scan, so the manual-setup empty state is asserted against
+  // a controlled fixture instead of whatever runtimes the host
+  // happens to have installed (a host with Ollama models shows
+  // "Installed models" instead, which failed this spec on Windows
+  // without any product change). Any inspection naming an explicit
+  // address — the fake runtime below, and the later connection
+  // check — passes through to the real backend and the real,
+  // unchanged detector.
+  await page.route('**/v1/ai/discovery', async (route) => {
+    let custom: unknown;
+    try {
+      custom = JSON.parse(route.request().postData() ?? '{}').customEndpoints;
+    } catch {
+      custom = undefined;
+    }
+    if (Array.isArray(custom) && custom.length > 0) {
+      await route.continue();
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        contractVersion: 1,
+        downloadConsentRequired: false,
+        hardware: {
+          architecture: 'x86_64',
+          availableRamBytes: 4294967296,
+          freeStorageBytes: 21474836480,
+          gpuName: null,
+          logicalCpuCores: 4,
+          totalRamBytes: 8589934592,
+          vramBytes: null,
+        },
+        recommendations: [],
+        runtimes: [],
+      }),
+    });
+  });
+
   try {
     await startApi();
 
@@ -188,12 +230,24 @@ test('normal journey: choose AI, grounded chat, knowledge, create, restart', asy
     await expect(nav.getByRole('button', { name: 'Ideas & Product Forge' })).toHaveCount(0);
     // Chat defaults to ANANSI help; the knowledge assertions below
     // switch to My knowledge mode first. Mini assets are absent in this
-    // spec, so help mode must show the truthful unavailable state with
-    // a disabled composer — never the ready line.
+    // spec, so help mode must show the truthful unavailable state —
+    // never the ready line. OP-W02 REPLACES the old disabled-composer
+    // expectation here: the composer stays enabled so read-only
+    // guidance works, while the zero-inference guarantee is
+    // preserved — the guidance answer comes from the built-in guide,
+    // and a general question is refused by the backend before any
+    // spawn (no generation call reaches the fake runtime).
     await expect(page.getByRole('radio', { name: 'ANANSI help', exact: true })).toBeChecked();
     await expect(page.locator('.chat-empty').getByText('ANANSI Mini is not installed on this computer.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Check again' })).toBeVisible();
-    await expect(page.getByLabel('Your message')).toBeDisabled();
+    await expect(page.getByLabel('Your message')).toBeEnabled();
+    await page.getByLabel('Your message').fill('What does Backups do?');
+    await page.getByRole('button', { name: 'Send' }).click();
+    await expect(page.getByRole('region', { name: 'ANANSI guidance answer' })).toContainText('Backups');
+    await page.getByLabel('Your message').fill('Say hello.');
+    await page.getByRole('button', { name: 'Send' }).click();
+    await expect(page.locator('.chat-turn').last().getByRole('alert')).toContainText('ANANSI Mini is not installed on this computer.');
+    expect(fakeHits).toBe(0);
     await page.getByRole('radio', { name: 'My knowledge', exact: true }).check();
     await expect(page.getByText('Using fake-chat:test — on this computer')).toBeVisible();
     await expect(page.getByText('qwen2.5:0.5b')).toHaveCount(0);

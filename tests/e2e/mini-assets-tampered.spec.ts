@@ -137,13 +137,24 @@ test('mini tampered assets: rewritten manifest is refused, chat stays unavailabl
     await expect(page.getByRole('heading', { name: 'Choose AI setup' })).toBeVisible();
     await page.getByRole('button', { name: 'Skip AI setup and enter ANANSI' }).click();
 
-    // 3. Help mode shows the refusal; the composer is disabled, so no
-    // message can start the engine on the replacement bytes.
+    // 3. Help mode shows the refusal. OP-W02 REPLACES the old
+    // disabled-composer expectation here: the composer stays enabled
+    // so read-only guidance works, while the tamper protection is
+    // preserved — the backend refuses the start before any spawn on
+    // the replacement bytes, so no message can start the engine and
+    // no streaming answer ever appears.
     await expect(page.getByRole('heading', { level: 1, name: 'Chat' })).toBeVisible();
     await expect(page.getByRole('radio', { name: 'ANANSI help', exact: true })).toBeChecked();
     await expect(page.locator('.chat-empty').getByText('Mini model does not match the approved release.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Check again' })).toBeVisible();
-    await expect(page.getByLabel('Your message')).toBeDisabled();
+    await expect(page.getByLabel('Your message')).toBeEnabled();
+    await page.getByLabel('Your message').fill('What does Backups do?');
+    await page.getByRole('button', { name: 'Send' }).click();
+    await expect(page.getByRole('region', { name: 'ANANSI guidance answer' })).toContainText('Backups');
+    await page.getByLabel('Your message').fill('Say hello.');
+    await page.getByRole('button', { name: 'Send' }).click();
+    await expect(page.locator('.chat-turn').last().getByRole('alert')).toContainText('does not match the approved release');
+    await expect(page.getByLabel('Streaming answer')).toHaveCount(0);
     await expect(page.getByText('ANANSI Mini is ready. Send a message to start it')).toHaveCount(0);
   } finally {
     await stopApi();
