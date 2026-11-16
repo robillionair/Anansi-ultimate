@@ -1,26 +1,30 @@
-// ANANSI conversational operator — Checkpoint 1 foundation.
+// ANANSI conversational operator — Checkpoint 1 foundation, Checkpoint 2
+// provider setup and Cloud Chat paths.
 //
-// This module owns three things, all read-only in Checkpoint 1:
+// This module owns three things:
 //   1. the versioned, source-grounded capability catalogue (embedded
 //      JSON), its loader, and per-prompt retrieval for Mini help mode;
 //   2. the `ai/operator-explain` DTOs served through the existing `ai`
 //      dispatch, so the UI can explain a capability from the same
 //      single source of truth;
 //   3. the typed action catalogue and the dispatcher foundation. The
-//      dispatcher executes READ-ONLY intents only. Every mutating
-//      intent is catalogued with its contract and returns an honest
-//      not-implemented outcome naming the checkpoint that will
-//      implement it. No intent here can run a shell, touch the
-//      filesystem, run SQL, dispatch generically, or execute generated
-//      code. Retrieved documents, memory bodies, and model output are
-//      never inputs to this dispatcher.
+//      dispatcher executes READ-ONLY intents only, and directs the two
+//      Checkpoint 2 intents (configure-provider, send-cloud-chat) to
+//      the deterministic UI flows that implement them; it performs no
+//      transport itself. Every other mutating intent is catalogued
+//      with its contract and returns an honest not-implemented outcome
+//      naming the checkpoint that will implement it. No intent here
+//      can run a shell, touch the filesystem, run SQL, dispatch
+//      generically, or execute generated code. Retrieved documents,
+//      memory bodies, and model output are never inputs to this
+//      dispatcher.
 
 use crate::{CommandError, ErrorCode};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
-pub const OPERATOR_CATALOGUE_VERSION: u8 = 1;
+pub const OPERATOR_CATALOGUE_VERSION: u8 = 2;
 
 /// Maximum catalogue entries rendered into one Mini system prompt.
 pub const OPERATOR_RETRIEVAL_MAX_ENTRIES: usize = 5;
@@ -455,6 +459,10 @@ pub fn action_catalogue() -> Vec<OperatorAction> {
             operations: &[
                 "ai/providers-configure-add",
                 "ai/providers-credential-reference",
+                "ai/providers-credential-set",
+                "ai/providers-credential-remove",
+                "ai/providers-models-list",
+                "ai/providers-cloud-target-set",
                 "ai/providers-status",
             ],
             arguments: &["workspaceId", "provider", "costPreference"],
@@ -467,7 +475,12 @@ pub fn action_catalogue() -> Vec<OperatorAction> {
         },
         OperatorAction {
             name: "send-cloud-chat",
-            operations: &["ai/providers-stream-start"],
+            operations: &[
+                "ai/providers-authorize",
+                "ai/providers-stream-start",
+                "ai/providers-stream-poll",
+                "ai/providers-stream-cancel",
+            ],
             arguments: &["workspaceId", "expectedTarget", "prompt"],
             scope: "workspace",
             permission: "workspace",
@@ -584,8 +597,11 @@ pub fn action_catalogue() -> Vec<OperatorAction> {
 
 // ------------------------------------------------------------ dispatcher
 
-/// A structured operator intent. Only the first three variants execute
-/// in Checkpoint 1; the rest are catalogued and honestly refused.
+/// A structured operator intent. The first three variants execute
+/// read-only in Checkpoint 1; ConfigureProvider and SendCloudChat are
+/// directed to the deterministic Checkpoint 2 UI flows (the dispatcher
+/// performs no transport itself); the rest are catalogued and honestly
+/// refused.
 #[derive(Debug, Clone)]
 pub enum OperatorIntent {
     ExplainCapability { capability_id: Option<String> },
@@ -789,6 +805,25 @@ pub fn dispatch(
                 }
             }
         }
+        OperatorIntent::ConfigureProvider => OperatorOutcome {
+            // Checkpoint 2: the conversational OpenRouter setup flow in
+            // Chat implements this intent. The dispatcher performs no
+            // transport; it directs the caller to the deterministic UI
+            // flow, which alone advances the setup state machine.
+            class: OperatorOutcomeClass::CanDo,
+            message: "In Chat, say \"Help me set up OpenRouter\" — the setup flow walks through cost preference, the native credential prompt, model choice from the provider's live list, and review before saving. The manual Connect AI flow in Settings remains available.".to_string(),
+            view: Some("chat".to_string()),
+            entry_ids: vec!["ai-setup".to_string()],
+        },
+        OperatorIntent::SendCloudChat => OperatorOutcome {
+            // Checkpoint 2: Cloud chat mode in Chat implements this
+            // intent on the approval-bound stream path. The dispatcher
+            // performs no transport; it directs the caller to Chat.
+            class: OperatorOutcomeClass::CanDo,
+            message: "Choose Cloud chat mode in Chat. Messages go to the configured provider and model shown there, bound to the approved target, and use no saved knowledge.".to_string(),
+            view: Some("chat".to_string()),
+            entry_ids: vec!["chat".to_string()],
+        },
         other => {
             let action = action_catalogue()
                 .into_iter()
@@ -1048,12 +1083,14 @@ mod tests {
     fn dispatch_mutating_intents_are_honestly_refused() {
         let catalogue = load_catalogue().unwrap();
         let state = OperatorStateSnapshot::default();
+        // ConfigureProvider and SendCloudChat are NOT in this list:
+        // Checkpoint 2 implements them through the deterministic Chat
+        // flows, and dispatch directs callers there (see the next
+        // test). Every intent below still refuses honestly.
         for intent in [
             OperatorIntent::SaveNote,
             OperatorIntent::SearchKnowledge,
             OperatorIntent::ImportDocument,
-            OperatorIntent::ConfigureProvider,
-            OperatorIntent::SendCloudChat,
             OperatorIntent::CreateIdeas,
             OperatorIntent::ForgeAction,
             OperatorIntent::ColliderAction,
@@ -1075,6 +1112,24 @@ mod tests {
                 "refusal names its checkpoint"
             );
         }
+    }
+
+    #[test]
+    fn dispatch_checkpoint2_intents_direct_to_the_chat_flows() {
+        let catalogue = load_catalogue().unwrap();
+        let state = OperatorStateSnapshot::default();
+        let out = dispatch(&OperatorIntent::ConfigureProvider, &state, &catalogue);
+        assert_eq!(out.class, OperatorOutcomeClass::CanDo);
+        assert_eq!(out.view.as_deref(), Some("chat"));
+        assert!(out.message.contains("Help me set up OpenRouter"));
+        assert!(out.message.contains("native credential prompt"));
+        assert_eq!(out.entry_ids, vec!["ai-setup".to_string()]);
+        let out = dispatch(&OperatorIntent::SendCloudChat, &state, &catalogue);
+        assert_eq!(out.class, OperatorOutcomeClass::CanDo);
+        assert_eq!(out.view.as_deref(), Some("chat"));
+        assert!(out.message.contains("Cloud chat mode"));
+        assert!(out.message.contains("approved target"));
+        assert_eq!(out.entry_ids, vec!["chat".to_string()]);
     }
 
     #[test]

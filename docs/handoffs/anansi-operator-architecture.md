@@ -164,8 +164,8 @@ wording (`OperatorOutcomeClass` in `operator.rs`, slugs on the wire):
 | explain-capability | (documentation only) | 1 |
 | read-setup-state | ai/mini-status, ai/providers-status | 1 |
 | navigate | (UI navigation) | 1 |
-| configure-provider | ai/providers-configure-add, ai/providers-credential-reference, ai/providers-status | 2 |
-| send-cloud-chat | ai/providers-stream-start | 2 |
+| configure-provider | ai/providers-configure-add, ai/providers-credential-reference, ai/providers-credential-set, ai/providers-credential-remove, ai/providers-models-list, ai/providers-cloud-target-set, ai/providers-status | 2 |
+| send-cloud-chat | ai/providers-authorize, ai/providers-stream-start, ai/providers-stream-poll, ai/providers-stream-cancel | 2 |
 | save-note | memories/create | 3 |
 | search-knowledge | ai/hybrid-search, memories/list | 3 |
 | import-document | jobs/ingest-begin, jobs/ingest-part | 3 |
@@ -188,6 +188,58 @@ authorized compute; otherwise the dataset and recipe ship with the
 blocker recorded, and retrieval + deterministic guidance remain the
 specialization mechanism. Prompt conditioning and retrieval are never
 called training.
+
+## Checkpoint 2: what was actually built
+
+Checkpoint 2 implements `configure-provider` and `send-cloud-chat`
+through deterministic UI flows, not through the dispatcher. The
+dispatcher stays a pure function over (intent, snapshot, catalogue)
+with no transport; its outcomes for the two Checkpoint 2 intents name
+the implemented Chat paths (see `dispatch` in `operator.rs`). The
+flows call the typed, allowlisted backend ops directly, driven by a
+deterministic state machine in `packages/ui/src/OpenRouterSetup.tsx`
+and the Cloud chat mode in `packages/ui/src/Chat.tsx`:
+
+- **Models list.** New op `ai/providers-models-list`: an
+  owner-only, read-only fetch of a catalog provider's OpenAI-
+  compatible `GET /v1/models` through the existing provider
+  transport, credential resolution, and error taxonomy. Pricing is
+  parsed as strict decimals from the provider's response; free-only
+  means both prices are exactly zero, never a model name containing
+  "free". No budget, permit, or verification involvement; no saved
+  config required or read.
+- **Approval-bound streaming.** `ai/providers-stream-start` now
+  enforces `expectedTarget` with the same locked Phase 1 as unary
+  dispatch (`enforce_expected_target`, identical function and
+  ordering). The blanket refusal is replaced only by this
+  enforcement; a stream is bound to its Phase-1 resolution for its
+  whole lifetime, with no mid-stream re-resolution, fallback, or
+  switch.
+- **Persisted cloud target.** A JSON sidecar beside the provider
+  config (`<workspace>.cloud-target.json`, `{provider, model}` or
+  absent), written by owner-only `ai/providers-cloud-target-set`
+  (persist-before-install, target must name a configured enabled
+  provider/model) and reported by `ai/providers-status`. No SQLite
+  schema change. The saved target is revalidated against live config
+  on every use; a stale target is never silently substituted.
+- **Cloud chat mode.** A third Chat mode with its own bounded
+  context, disclosure line, honest header, Stop/Retry through the
+  run registry, and a per-message fresh single-use permit for paid
+  or unknown-cost targets. Ask's loopback-only rule is untouched;
+  My knowledge mode is unchanged.
+- **Composer key interception.** Key-shaped drafts (documented
+  prefix set + length floor) are refused in the Normal Chat
+  composer before any inference, never echoed, with guidance to
+  the secure setup field.
+- **Catalogue v2.** The capability catalogue version is 2: the
+  `chat` and `ai-setup` entries describe the implemented flows, and
+  the Mini persona directs provider-setup questions to the Chat
+  setup flow or Settings. The frozen evaluation dataset and rubric
+  are unchanged.
+
+The full acceptance criteria, reconciliations (R1–R7), and evidence
+live in `docs/handoffs/anansi-operator-checkpoint2-ac.md` and the
+Checkpoint 2 delivery handoff.
 
 ## Drift checks
 
