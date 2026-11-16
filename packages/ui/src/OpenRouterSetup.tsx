@@ -27,6 +27,19 @@ import { pricingLabel } from './pricing';
 /// provider traffic before the test is the models list, and the
 /// test itself is a separate explicit action on the same
 /// approval-bound stream path Cloud Chat uses.
+///
+/// Lifecycle/ownership (Checkpoint 2 repair, C2-W01..W03):
+/// abandonment — Cancel, a close button, or unmount — sets one
+/// flag, invalidates the test epoch and the models sequence,
+/// and runs teardown once. No continuation may START a backend
+/// operation after abandonment; operations already in flight
+/// settle truthfully. The Save click invoking configure-add is
+/// the commit point: from there the credential is save-owned
+/// (abandonment cannot remove it), on success it is adopted by
+/// the saved configuration (never removed here), and on
+/// failure it reverts to a draft that a late continuation
+/// cleans up. Run teardown is separate from credential
+/// cleanup: closing saved setup still cancels its test.
 
 export type SetupStep = 'explain' | 'preference' | 'credential' | 'fetching' | 'choose' | 'review' | 'done';
 
@@ -63,10 +76,47 @@ export function OpenRouterSetup({
   const modelsSeq = useRef(0);
   const testEpoch = useRef(0);
   const testRun = useRef<{ runId: string; capability: string } | null>(null);
-  // Ref mirror for the unmount cleanup: a stored-but-unsaved key
-  // is removed when the flow is abandoned by any path.
-  const draftRef = useRef({ reference: null as string | null, stored: false, saved: false, cleaned: false });
-  draftRef.current = { reference, stored: credentialStored, saved: savedModel !== null, cleaned: draftRef.current.cleaned };
+  // Abandonment: set once by any path out of the flow (Cancel,
+  // a close button, unmount). No continuation may start a new
+  // backend operation after it is set.
+  const abandonedRef = useRef(false);
+  // Credential ownership mirror for teardown and late
+  // continuations. A draft key is removed on abandonment;
+  // from the save commit point the key is save-owned and must
+  // not be removed while the outcome is unknown; on save
+  // success it is adopted by the saved configuration. The
+  // `saved` and `saveInFlight` marks are monotonic within a
+  // mount and preserved across renders like `cleaned`.
+  const draftRef = useRef({ reference: null as string | null, stored: false, saved: false, cleaned: false, saveInFlight: false });
+  draftRef.current = { reference, stored: credentialStored, saved: savedModel !== null || draftRef.current.saved, cleaned: draftRef.current.cleaned, saveInFlight: draftRef.current.saveInFlight };
+
+  // Remove a draft credential exactly once. Callers enforce
+  // ownership (stored, unsaved, no save in flight, or a late
+  // failure after abandonment); this helper only guards the
+  // once, synchronously, before the async call.
+  function removeDraftCredential(ref: string | null) {
+    const draft = draftRef.current;
+    if (draft.cleaned || !ref) return;
+    draft.cleaned = true;
+    void client.providersCredentialRemove(workspaceId, OPENROUTER_ID, ref).catch(() => {});
+  }
+
+  // The single abandonment path: Cancel calls it directly, and
+  // the unmount effect calls it for every close path.
+  // Idempotent: run teardown and credential cleanup are
+  // separate, and each fires at most once.
+  function teardownFlow() {
+    abandonedRef.current = true;
+    testEpoch.current++;
+    modelsSeq.current++;
+    const run = testRun.current;
+    testRun.current = null;
+    if (run) void client.providersStreamCancel(workspaceId, run.runId, run.capability).catch(() => {});
+    const draft = draftRef.current;
+    if (!draft.cleaned && draft.stored && !draft.saved && !draft.saveInFlight && draft.reference) {
+      removeDraftCredential(draft.reference);
+    }
+  }
 
   // The catalog supplies OpenRouter's official endpoint; it is
   // never hardcoded in this flow.
@@ -88,19 +138,14 @@ export function OpenRouterSetup({
     };
   }, [client]);
 
-  // Abandoning the flow (any path) removes a stored-but-unsaved
-  // key, once, best-effort. A saved configuration is untouched.
-  useEffect(
-    () => () => {
-      const draft = draftRef.current;
-      if (draft.cleaned || !draft.stored || draft.saved || !draft.reference) return;
-      draft.cleaned = true;
-      const run = testRun.current;
-      if (run) void client.providersStreamCancel(workspaceId, run.runId, run.capability).catch(() => {});
-      void client.providersCredentialRemove(workspaceId, OPENROUTER_ID, draft.reference).catch(() => {});
-    },
-    [client, workspaceId],
-  );
+  // Abandoning the flow (any path) runs the single teardown:
+  // the test epoch is invalidated, an owned test run is
+  // cancelled, and a stored-but-unsaved draft key is removed.
+  // A saved configuration — and a save still in flight — is
+  // untouched; a late save continuation settles ownership.
+  useEffect(() => () => {
+    teardownFlow();
+  }, [client, workspaceId]);
 
   async function handleEnterKey() {
     if (credentialBusy) return;
@@ -113,12 +158,24 @@ export function OpenRouterSetup({
       let ref = reference;
       if (!ref) {
         const minted = await client.providersCredentialReference(workspaceId, OPENROUTER_ID);
+        // A mint completing after abandonment starts no
+        // credential-set: no new operation after abandonment.
+        if (abandonedRef.current) return;
         ref = minted.reference;
         setReference(ref);
       }
       await client.providersCredentialSet(workspaceId, OPENROUTER_ID, ref);
+      if (abandonedRef.current) {
+        // Late success after abandonment: the key landed after
+        // the flow was abandoned — remove it, exactly once.
+        removeDraftCredential(ref);
+        return;
+      }
       setCredentialStored(true);
     } catch (err) {
+      // A late failure stores nothing, so there is nothing to
+      // remove; skip state updates after abandonment.
+      if (abandonedRef.current) return;
       const message = err instanceof Error ? err.message : 'Could not store the credential.';
       if (message.includes('Owner authorization')) setCredentialRefused(true);
       else setCredentialError(message);
@@ -137,23 +194,19 @@ export function OpenRouterSetup({
         baseUrl,
         credentialReference: reference,
       });
-      if (seq !== modelsSeq.current) return;
+      if (abandonedRef.current || seq !== modelsSeq.current) return;
       setModels(listed.models);
       setSelectedId(null);
       setStep('choose');
     } catch (err) {
-      if (seq !== modelsSeq.current) return;
+      if (abandonedRef.current || seq !== modelsSeq.current) return;
       setModelsError(err instanceof Error ? err.message : 'Could not list models.');
       setStep('choose');
     }
   }
 
   function handleCancel() {
-    const draft = draftRef.current;
-    if (!draft.cleaned && draft.stored && !draft.saved && draft.reference) {
-      draft.cleaned = true;
-      void client.providersCredentialRemove(workspaceId, OPENROUTER_ID, draft.reference).catch(() => {});
-    }
+    teardownFlow();
     onClose();
   }
 
@@ -162,6 +215,10 @@ export function OpenRouterSetup({
     if (!chosen || !baseUrl || !reference || saveBusy) return;
     setSaveBusy(true);
     setSaveError('');
+    // Commit point: invoking configure-add transfers the draft
+    // credential to save ownership. Abandonment from here on
+    // cannot remove it and cannot roll the save back.
+    draftRef.current.saveInFlight = true;
     const entry: RuntimeProvider = {
       config: {
         provider: OPENROUTER_ID,
@@ -192,23 +249,44 @@ export function OpenRouterSetup({
     };
     try {
       await client.providersConfigureAdd(workspaceId, entry);
+      // Committed: the credential is adopted by the saved
+      // configuration and must never be removed by this flow.
+      // (Marked synchronously so a Cancel racing the next
+      // render still sees the adoption.)
+      draftRef.current.saved = true;
+      // A save that committed after abandonment stands: no
+      // target-set is started (no new operation after
+      // abandonment) and no rollback is claimed. Chat's target
+      // chooser covers the unset target.
+      if (abandonedRef.current) return;
       setSavedModel(chosen);
       try {
         await client.providersCloudTargetSet(workspaceId, { provider: OPENROUTER_ID, model: chosen.id });
+        if (abandonedRef.current) return;
         setTargetWarning(false);
       } catch {
         // The configuration IS saved; only the Cloud Chat target
         // could not be set. Say so, and offer a retry — never
         // report the whole save as failed.
+        if (abandonedRef.current) return;
         setTargetWarning(true);
       }
       setStep('done');
     } catch (err) {
+      // Nothing was adopted: ownership reverts to the draft. A
+      // save that failed after abandonment still cleans up its
+      // unadopted key, exactly once.
+      draftRef.current.saveInFlight = false;
+      if (abandonedRef.current) {
+        removeDraftCredential(reference);
+        return;
+      }
       setSaveError(
         (err instanceof Error ? err.message : 'Could not save the configuration.') +
           ' Your previous configuration is unchanged.',
       );
     } finally {
+      draftRef.current.saveInFlight = false;
       setSaveBusy(false);
     }
   }
@@ -217,8 +295,10 @@ export function OpenRouterSetup({
     if (!savedModel) return;
     try {
       await client.providersCloudTargetSet(workspaceId, { provider: OPENROUTER_ID, model: savedModel.id });
+      if (abandonedRef.current) return;
       setTargetWarning(false);
     } catch (err) {
+      if (abandonedRef.current) return;
       setSaveError(err instanceof Error ? err.message : 'Could not set the Cloud Chat target.');
     }
   }
