@@ -152,6 +152,29 @@ pub struct ModelInfo {
     pub price_output_micro_usd_per_mtok: Option<u64>,
 }
 
+/// One model entry from a provider's live models list, with the
+/// pricing exactly as the provider reported it. This is metadata,
+/// never a dispatch: listing models generates nothing.
+///
+/// `pricing_known` is true only when BOTH prices arrived as valid
+/// non-negative decimal strings. `is_free` is true only when the
+/// pricing is known AND both prices are numerically zero. A model
+/// name (including a `:free` suffix) never decides either flag:
+/// the provider's current pricing response is the only witness.
+/// Unknown pricing is treated as paid everywhere cost is enforced
+/// (M5-D5), so an unknown-priced model is never free-eligible.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ListedModel {
+    pub id: String,
+    /// Provider-reported prompt price, verbatim (USD per token).
+    /// `None` when the provider did not report a usable value.
+    pub prompt_price: Option<String>,
+    /// Provider-reported completion price, verbatim.
+    pub completion_price: Option<String>,
+    pub pricing_known: bool,
+    pub is_free: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CompletionRequest {

@@ -129,6 +129,8 @@ pub fn command_path(path: &str) -> bool {
             | "/v1/ai/providers-credential-remove"
             | "/v1/ai/providers-credential-status"
             | "/v1/ai/providers-status"
+            | "/v1/ai/providers-models-list"
+            | "/v1/ai/providers-cloud-target-set"
             | "/v1/ai/providers-session-access"
             | "/v1/ai/chatgpt-signin-start"
             | "/v1/ai/chatgpt-signin-status"

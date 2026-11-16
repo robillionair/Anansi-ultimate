@@ -859,6 +859,8 @@ impl Core {
             | "providers-credential-remove"
             | "providers-credential-status"
             | "providers-status"
+            | "providers-models-list"
+            | "providers-cloud-target-set"
             | "providers-session-access"
             | "chatgpt-signin-start"
             | "chatgpt-signin-status"

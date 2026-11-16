@@ -64,12 +64,15 @@
 //! native keyring resolver.
 
 use crate::readiness::{CommandError, ErrorCode};
+use anansi_providers::catalog::AdapterKind;
+use anansi_providers::config::ProviderConfig;
 use anansi_providers::dispatcher::StreamOutcome;
 use anansi_providers::error::{ProviderError, ProviderErrorCode};
 use anansi_providers::gates::{Budget, PaidInferencePermit, QuotaLedger, ZeroCostLock};
 use anansi_providers::http::CancellationToken;
 use anansi_providers::routing::{DisclosureRecord, RoutingMode, RoutingRequest};
 use anansi_providers::runtime::{LocalityConfig, ProviderRuntime, RuntimeConfig, RuntimeProvider};
+use anansi_providers::secrets::CredentialRef;
 use anansi_providers::types::{CompletionRequest, CostClass, StreamEvent, Usage};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -293,6 +296,80 @@ pub struct ProviderStatusResponse {
     pub providers: Vec<ProviderStatusEntry>,
     pub orphaned_credentials: Vec<ProviderStatusOrphanedCredential>,
     pub budget: Budget,
+    /// The Cloud Chat target saved by the guided setup flow, if
+    /// any. A preference, not a credential; the caller validates
+    /// it against the live provider list before use, and dispatch
+    /// re-validates it via `expectedTarget` regardless.
+    pub cloud_chat_target: Option<CloudChatTarget>,
+}
+
+/// The Cloud Chat target: the provider/model pair Chat uses in
+/// cloud mode, chosen in the guided setup flow. Persisted as a
+/// sidecar beside the provider config; never a credential.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CloudChatTarget {
+    pub provider: String,
+    pub model: String,
+}
+
+/// Models-list request (operator Checkpoint 2): runs BEFORE any
+/// configuration is saved, so the provider, the endpoint, and the
+/// credential reference travel explicitly. Metadata only — it
+/// sends no prompt and generates nothing. `base_url` absent means
+/// the catalog default for the provider.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProviderModelsListRequest {
+    #[serde(default = "default_contract_version")]
+    pub contract_version: u8,
+    pub workspace_id: String,
+    pub provider: String,
+    pub base_url: Option<String>,
+    pub credential_reference: Option<String>,
+}
+
+/// One model from the provider's live list, with the pricing
+/// exactly as reported. See `ListedModel`: `pricing_known` and
+/// `is_free` are decided by the provider's current pricing
+/// response, never by the model name.
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderModelEntry {
+    pub id: String,
+    pub prompt_price: Option<String>,
+    pub completion_price: Option<String>,
+    pub pricing_known: bool,
+    pub is_free: bool,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderModelsListResponse {
+    pub contract_version: u8,
+    pub provider: String,
+    pub endpoint: String,
+    pub models: Vec<ProviderModelEntry>,
+}
+
+/// Set or clear the Cloud Chat target. A null/absent target
+/// clears it. Setting names a provider/model that must be
+/// configured (and enabled) at set time; use-time validation
+/// still applies on every dispatch.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProviderCloudTargetSetRequest {
+    #[serde(default = "default_contract_version")]
+    pub contract_version: u8,
+    pub workspace_id: String,
+    pub target: Option<CloudChatTarget>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderCloudTargetSetResponse {
+    pub contract_version: u8,
+    pub target: Option<CloudChatTarget>,
 }
 
 /// "Continue with ChatGPT" sign-in (spike): start a host-side
@@ -438,12 +515,12 @@ pub struct ExpectedDispatchTarget {
 /// policy is resolved from backend state only. The one exception is
 /// `expected_target`: a caller-supplied approval binding that phase 1
 /// verifies against backend state and never trusts as configuration.
-/// The binding is per-op: on unary dispatch it requires explicit
-/// model selection (`chooseModel` plus a `chosen` that matches the
-/// expected provider/model), because every other routing mode
-/// ignores `chosen` and lets the router pick a different model; on
-/// stream-start the field is refused outright, because streaming
-/// does not enforce the binding.
+/// The binding is per-op: it requires explicit model selection
+/// (`chooseModel` plus a `chosen` that matches the expected
+/// provider/model), because every other routing mode ignores
+/// `chosen` and lets the router pick a different model. Unary
+/// dispatch and stream-start enforce it identically, in the same
+/// locked phase, before any traffic.
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ProviderDispatchRequest {
@@ -725,6 +802,13 @@ struct BackendState {
     /// (false until the first load, so an empty ledger is not
     /// re-read on every status call).
     minted_loaded: bool,
+    /// The Cloud Chat target saved by the guided setup flow
+    /// (operator Checkpoint 2), backed by the persisted sidecar
+    /// file. A preference naming a configured provider/model;
+    /// validated against live config on every use.
+    cloud_target: Option<CloudChatTarget>,
+    /// Whether `cloud_target` has been loaded from disk.
+    cloud_target_loaded: bool,
     /// "Continue with ChatGPT" sign-in attempts (spike), by
     /// attempt id. In-memory only; swept on the attempt TTL.
     chatgpt_attempts: HashMap<String, ChatGptAttempt>,
@@ -1165,6 +1249,50 @@ fn to_command_error(e: ProviderError) -> CommandError {
         _ => ErrorCode::StorageUnavailable,
     };
     CommandError::new(code, &format!("{}: {}", e.code_name(), e.message))
+}
+
+/// User-facing error for a failed models-list call (operator
+/// Checkpoint 2). The setup flow surfaces this message verbatim,
+/// so it names the failure and the next step in plain language —
+/// including the provider's Retry-After wait on 429, which the
+/// generic mapping would drop. The code mapping mirrors
+/// `to_command_error`; only the wording is composed here. The
+/// message never contains credential material: the redactor has
+/// already scrubbed the provider's excerpt.
+fn models_list_error(provider: &str, e: ProviderError) -> CommandError {
+    let code = match e.code {
+        ProviderErrorCode::InvalidConfiguration
+        | ProviderErrorCode::EndpointRejected
+        | ProviderErrorCode::Unsupported => ErrorCode::InvalidRequest,
+        ProviderErrorCode::AuthFailed => ErrorCode::Unauthorized,
+        ProviderErrorCode::PermissionRefused | ProviderErrorCode::CostRefused => {
+            ErrorCode::Forbidden
+        }
+        _ => ErrorCode::StorageUnavailable,
+    };
+    let message = match e.code {
+        ProviderErrorCode::AuthFailed => format!(
+            "{provider} refused the stored credential. Check the key in the desktop app, then try again."
+        ),
+        ProviderErrorCode::RateLimited => match e.retry_after {
+            Some(wait) => format!(
+                "{provider} is rate-limiting requests. Wait {} seconds, then try again.",
+                wait.as_secs().max(1)
+            ),
+            None => format!("{provider} is rate-limiting requests. Try again shortly."),
+        },
+        ProviderErrorCode::Timeout | ProviderErrorCode::ConnectionLost => format!(
+            "{provider} could not be reached. Check the connection, then try again."
+        ),
+        ProviderErrorCode::MalformedResponse => format!(
+            "{provider} returned a model list ANANSI could not read. Try again, or check the endpoint."
+        ),
+        ProviderErrorCode::TlsUnavailable | ProviderErrorCode::TlsError => format!(
+            "The secure connection to {provider} could not be established. Check the endpoint, then try again."
+        ),
+        _ => format!("Could not list models from {provider}: {}", e.message),
+    };
+    CommandError::new(code, &message)
 }
 
 fn event_dto(event: &Result<StreamEvent, ProviderError>) -> ProviderStreamEvent {
@@ -2342,6 +2470,101 @@ fn prune_minted_locked(state: &mut BackendState) {
         .retain(|reference, _| resolver.exists(reference) || referenced.contains(reference));
 }
 
+/// Path of the Cloud Chat target sidecar: the provider/model pair
+/// the guided setup flow saved for cloud Chat. Beside the
+/// provider-config file, same sanitization, same atomic write.
+/// No secret material — a provider id and a model id only.
+fn cloud_target_file_path(root: &std::path::Path, workspace_id: &str) -> std::path::PathBuf {
+    let safe: String = workspace_id
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || matches!(c, '-' | '_') {
+                c
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    root.join("provider-config")
+        .join(format!("{safe}.cloud-target.json"))
+}
+
+/// Read the Cloud Chat target sidecar: a missing file means no
+/// target was ever saved. A corrupt file fails closed
+/// (StorageUnavailable) rather than silently dropping the saved
+/// choice or inventing a target.
+fn load_cloud_target_file(
+    root: &std::path::Path,
+    workspace_id: &str,
+) -> Result<Option<CloudChatTarget>, CommandError> {
+    let path = cloud_target_file_path(root, workspace_id);
+    if !path.exists() {
+        return Ok(None);
+    }
+    crate::storage::reject_links(&path).map_err(|_| crate::storage::unavailable())?;
+    let text = std::fs::read_to_string(&path).map_err(|_| crate::storage::unavailable())?;
+    let parsed: CloudChatTarget =
+        serde_json::from_str(&text).map_err(|_| crate::storage::unavailable())?;
+    if parsed.provider.is_empty()
+        || parsed.provider.len() > 64
+        || parsed.model.is_empty()
+        || parsed.model.len() > 256
+        || parsed
+            .provider
+            .chars()
+            .chain(parsed.model.chars())
+            .any(|c| c.is_control())
+    {
+        return Err(crate::storage::unavailable());
+    }
+    Ok(Some(parsed))
+}
+
+/// Persist the Cloud Chat target sidecar: an atomic write for a
+/// target, a file removal for a clear. Callers persist BEFORE
+/// installing in memory, so a failed write leaves state exactly
+/// as it was.
+fn persist_cloud_target_file(
+    root: &std::path::Path,
+    workspace_id: &str,
+    target: &Option<CloudChatTarget>,
+) -> Result<(), CommandError> {
+    let dir = root.join("provider-config");
+    std::fs::create_dir_all(&dir).map_err(|_| crate::storage::unavailable())?;
+    crate::storage::reject_links(&dir).map_err(|_| crate::storage::unavailable())?;
+    crate::storage::private_permissions(&dir, true, false)
+        .map_err(|_| crate::storage::unavailable())?;
+    let path = cloud_target_file_path(root, workspace_id);
+    if path.symlink_metadata().is_ok() {
+        crate::storage::reject_links(&path).map_err(|_| crate::storage::unavailable())?;
+    }
+    match target {
+        Some(target) => {
+            let json = serde_json::to_string(target).unwrap_or_default();
+            persist_text_file_atomic(&dir, &path, &json)
+        }
+        None => match std::fs::remove_file(&path) {
+            Ok(()) => Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(_) => Err(crate::storage::unavailable()),
+        },
+    }
+}
+
+/// Lazy-load the Cloud Chat target sidecar into backend state
+/// (first use in this process), inside the caller's
+/// `with_backend` closure. No storage root means no target.
+fn load_cloud_target_locked(state: &mut BackendState, scope: &CallerScope) -> Result<(), CommandError> {
+    if state.cloud_target_loaded {
+        return Ok(());
+    }
+    if let (Some(root), Some(wid)) = (&scope.storage_root, &scope.logical_workspace) {
+        state.cloud_target = load_cloud_target_file(root, wid)?;
+    }
+    state.cloud_target_loaded = true;
+    Ok(())
+}
+
 pub fn install_persisted_config(scope: &CallerScope, json: &str) -> Result<bool, CommandError> {
     let config: RuntimeConfig = serde_json::from_str(json).map_err(|_| {
         invalid("The persisted provider configuration is unreadable; reconfigure providers.")
@@ -2671,17 +2894,6 @@ pub fn providers_command(
             let req: ProviderDispatchRequest = parse(value, "provider dispatch")?;
             require_contract_v1(req.contract_version)?;
             validate_request_bounds(&req.request)?;
-            // Stream-start does not enforce an expected target, so the
-            // field is refused here — before traffic and before the
-            // locked phase — rather than accepted and silently ignored.
-            // No existing caller sends it (collider, forge, ideas,
-            // opportunities); a future approval-bound stream must
-            // enforce it the same way unary dispatch does.
-            if req.expected_target.is_some() {
-                return Err(invalid(
-                    "expectedTarget is not supported on stream-start; use a unary dispatch for an approval-bound target.",
-                ));
-            }
             let routing = routing_request(&req)?;
             // Locked phase: policy resolution (model, cap
             // pre-check, permit, runtime). Unlocked: stream
@@ -2689,8 +2901,22 @@ pub fn providers_command(
             // registration — if the retained cap filled meanwhile,
             // the just-established stream is cancelled and the
             // start refused rather than exceeding the bound.
+            //
+            // Approval binding (operator Checkpoint 2): when the
+            // caller bound this stream to a reviewed approval,
+            // the locked phase verifies the approved target
+            // against the live configuration exactly as unary
+            // dispatch does — same function, same section, before
+            // the permit is taken and the runtime acquired. The
+            // stream then runs bound to that resolution for its
+            // whole lifetime: the run registry never
+            // re-resolves, and a mid-stream failure ends the
+            // stream rather than switching targets.
             let (permit, runtime, snapshot) = with_backend(scope, |state| {
                 enforce_configured_model(state, &req.request)?;
+                if let Some(expected) = &req.expected_target {
+                    enforce_expected_target(state, expected, req.chosen.as_ref(), routing.mode)?;
+                }
                 if state.streams.len() >= MAX_RETAINED_STREAMS {
                     return Err(invalid(
                         "Too many retained provider streams for this workspace.",
@@ -3148,12 +3374,146 @@ pub fn providers_command(
                     })
                     .collect();
                 orphaned_credentials.sort_by(|a, b| a.reference.cmp(&b.reference));
+                load_cloud_target_locked(state, scope)?;
                 to_value(&ProviderStatusResponse {
                     contract_version: 1,
                     providers,
                     orphaned_credentials,
                     budget: config.budget,
+                    cloud_chat_target: state.cloud_target.clone(),
                 })
+            })
+        }
+        "providers-models-list" => {
+            let req: ProviderModelsListRequest = parse(value, "provider models list")?;
+            require_contract_v1(req.contract_version)?;
+            if req.provider.is_empty() || req.provider.len() > 64 {
+                return Err(invalid("Name the provider to list models for."));
+            }
+            if let Some(url) = &req.base_url {
+                if url.is_empty() || url.len() > 2048 {
+                    return Err(invalid("The endpoint must be 1–2048 characters."));
+                }
+            }
+            if let Some(reference) = &req.credential_reference {
+                crate::provider_credentials::validate_reference(reference)?;
+            }
+            // Owner-only: the call sends a stored credential to a
+            // provider endpoint, so a browser must not trigger it.
+            // A refusal is recorded for the host's approval queue.
+            with_backend(scope, |state| require_owner_recording(state, scope))?;
+            let catalog = anansi_providers::catalog::catalog();
+            let entry = catalog
+                .iter()
+                .find(|e| e.id == req.provider)
+                .ok_or_else(|| invalid("Unknown provider."))?;
+            if entry.kind != AdapterKind::OpenAiCompatible {
+                return Err(invalid(
+                    "This provider does not expose an OpenAI-compatible models list.",
+                ));
+            }
+            let base_url = match &req.base_url {
+                Some(url) => url.clone(),
+                None => entry
+                    .base_url
+                    .ok_or_else(|| invalid("This provider needs an endpoint to list models."))?
+                    .to_string(),
+            };
+            // Endpoint policy is enforced by the same validator
+            // configure uses: https for non-loopback, http
+            // loopback-only. A caller-supplied URL is a custom
+            // endpoint; insecure custom endpoints are never
+            // offered by the guided setup flow.
+            let mut config = ProviderConfig::new(&req.provider, &base_url);
+            config.custom_endpoint = req.base_url.is_some();
+            let endpoint = config
+                .validate()
+                .map_err(|e| models_list_error(&req.provider, e))?;
+            let credential = req
+                .credential_reference
+                .as_ref()
+                .map(|reference| CredentialRef::new(&req.provider, reference));
+            // No configuration is needed or read: the list runs
+            // before setup saves anything. The throwaway runtime
+            // carries the shared keyring resolver and a fresh
+            // transport; the network call runs OUTSIDE the
+            // backend lock, like every dispatch.
+            let runtime = production_runtime(RuntimeConfig::default())
+                .map_err(|e| models_list_error(&req.provider, e))?;
+            let cancel = CancellationToken::default();
+            let models = runtime
+                .list_models(&req.provider, &endpoint, credential.as_ref(), &cancel)
+                .map_err(|e| models_list_error(&req.provider, e))?;
+            to_value(&ProviderModelsListResponse {
+                contract_version: 1,
+                provider: req.provider,
+                endpoint: base_url,
+                models: models
+                    .into_iter()
+                    .map(|m| ProviderModelEntry {
+                        id: m.id,
+                        prompt_price: m.prompt_price,
+                        completion_price: m.completion_price,
+                        pricing_known: m.pricing_known,
+                        is_free: m.is_free,
+                    })
+                    .collect(),
+            })
+        }
+        "providers-cloud-target-set" => {
+            let req: ProviderCloudTargetSetRequest =
+                parse(value, "provider cloud target")?;
+            require_contract_v1(req.contract_version)?;
+            if let Some(target) = &req.target {
+                if target.provider.is_empty()
+                    || target.provider.len() > 64
+                    || target.model.is_empty()
+                    || target.model.len() > 256
+                    || target
+                        .provider
+                        .chars()
+                        .chain(target.model.chars())
+                        .any(|c| c.is_control())
+                {
+                    return Err(invalid("Name a provider and model for Cloud Chat."));
+                }
+            }
+            // Owner-only: the target selects which cloud model
+            // Chat talks to. A browser uses the host-set target.
+            with_backend(scope, |state| require_owner_recording(state, scope))?;
+            with_backend(scope, |state| {
+                load_persisted_config_locked(state, scope)?;
+                load_cloud_target_locked(state, scope)?;
+                // Setting names a configured, enabled
+                // provider/model; clearing is always allowed.
+                // Use-time validation still applies on every
+                // dispatch, so a later config change can never
+                // redirect Chat silently.
+                if let Some(target) = &req.target {
+                    let configured = state.config.iter().any(|c| {
+                        c.providers.iter().any(|p| {
+                            p.config.provider == target.provider
+                                && p.config.enabled
+                                && p.models.iter().any(|m| m.id == target.model)
+                        })
+                    });
+                    if !configured {
+                        return Err(invalid(
+                            "That provider and model are not configured. Set up the provider first.",
+                        ));
+                    }
+                }
+                // Persist before installing: a failed write
+                // leaves memory exactly as it was.
+                if let (Some(root), Some(wid)) = (&scope.storage_root, &scope.logical_workspace) {
+                    persist_cloud_target_file(root, wid, &req.target)?;
+                }
+                state.cloud_target = req.target.clone();
+                Ok(())
+            })?;
+            to_value(&ProviderCloudTargetSetResponse {
+                contract_version: 1,
+                target: req.target,
             })
         }
         "chatgpt-signin-start" => {

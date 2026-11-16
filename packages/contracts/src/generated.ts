@@ -4261,6 +4261,39 @@ export interface ProviderCatalogEntry {
   status: string;
 }
 /**
+ * Set or clear the Cloud Chat target. A null/absent target
+ * clears it. Setting names a provider/model that must be
+ * configured (and enabled) at set time; use-time validation
+ * still applies on every dispatch.
+ */
+export interface ProviderCloudTargetSetRequest {
+  contractVersion?: number;
+  target?: CloudChatTarget | null;
+  workspaceId: string;
+}
+/**
+ * The Cloud Chat target: the provider/model pair Chat uses in
+ * cloud mode, chosen in the guided setup flow. Persisted as a
+ * sidecar beside the provider config; never a credential.
+ */
+export interface CloudChatTarget {
+  model: string;
+  provider: string;
+}
+export interface ProviderCloudTargetSetResponse {
+  contractVersion: number;
+  target?: CloudChatTarget | null;
+}
+/**
+ * The Cloud Chat target: the provider/model pair Chat uses in
+ * cloud mode, chosen in the guided setup flow. Persisted as a
+ * sidecar beside the provider config; never a credential.
+ */
+export interface CloudChatTarget {
+  model: string;
+  provider: string;
+}
+/**
  * Where a provider target runs, for the configuration format.
  */
 export type LocalityConfig = "local" | "cloud";
@@ -4546,12 +4579,12 @@ export type PrivacyClass = "public" | "standard" | "private" | "sealed" | "restr
  * policy is resolved from backend state only. The one exception is
  * `expected_target`: a caller-supplied approval binding that phase 1
  * verifies against backend state and never trusts as configuration.
- * The binding is per-op: on unary dispatch it requires explicit
- * model selection (`chooseModel` plus a `chosen` that matches the
- * expected provider/model), because every other routing mode
- * ignores `chosen` and lets the router pick a different model; on
- * stream-start the field is refused outright, because streaming
- * does not enforce the binding.
+ * The binding is per-op: it requires explicit model selection
+ * (`chooseModel` plus a `chosen` that matches the expected
+ * provider/model), because every other routing mode ignores
+ * `chosen` and lets the router pick a different model. Unary
+ * dispatch and stream-start enforce it identically, in the same
+ * locked phase, before any traffic.
  */
 export interface ProviderDispatchRequest {
   /**
@@ -4698,6 +4731,39 @@ export interface ProviderGrantRequest {
   workspaceId: string;
 }
 /**
+ * Models-list request (operator Checkpoint 2): runs BEFORE any
+ * configuration is saved, so the provider, the endpoint, and the
+ * credential reference travel explicitly. Metadata only — it
+ * sends no prompt and generates nothing. `base_url` absent means
+ * the catalog default for the provider.
+ */
+export interface ProviderModelsListRequest {
+  baseUrl?: string | null;
+  contractVersion?: number;
+  credentialReference?: string | null;
+  provider: string;
+  workspaceId: string;
+}
+export interface ProviderModelsListResponse {
+  contractVersion: number;
+  endpoint: string;
+  models: ProviderModelEntry[];
+  provider: string;
+}
+/**
+ * One model from the provider's live list, with the pricing
+ * exactly as reported. See `ListedModel`: `pricing_known` and
+ * `is_free` are decided by the provider's current pricing
+ * response, never by the model name.
+ */
+export interface ProviderModelEntry {
+  completionPrice?: string | null;
+  id: string;
+  isFree: boolean;
+  pricingKnown: boolean;
+  promptPrice?: string | null;
+}
+/**
  * Cost knowledge about a model. `Unknown` is treated as paid everywhere
  * cost is enforced (decision M5-D5).
  */
@@ -4785,6 +4851,13 @@ export interface ProviderPendingAccess {
 
 export interface ProviderStatusResponse {
   budget: Budget;
+  /**
+   * The Cloud Chat target saved by the guided setup flow, if
+   * any. A preference, not a credential; the caller validates
+   * it against the live provider list before use, and dispatch
+   * re-validates it via `expectedTarget` regardless.
+   */
+  cloudChatTarget?: CloudChatTarget | null;
   contractVersion: number;
   orphanedCredentials: ProviderStatusOrphanedCredential[];
   providers: ProviderStatusEntry[];
@@ -4798,6 +4871,15 @@ export interface Budget {
   maxRequests?: number | null;
   maxTotalTokens?: number | null;
   profile?: BudgetProfile | null;
+}
+/**
+ * The Cloud Chat target: the provider/model pair Chat uses in
+ * cloud mode, chosen in the guided setup flow. Persisted as a
+ * sidecar beside the provider config; never a credential.
+ */
+export interface CloudChatTarget {
+  model: string;
+  provider: string;
 }
 /**
  * A stored credential no saved connection references: a key

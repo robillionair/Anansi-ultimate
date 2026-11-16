@@ -21,15 +21,19 @@ use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
 
-use crate::catalog::default_adapters;
-use crate::config::{ProviderConfig, RetryPolicy, TimeoutConfig};
-use crate::dispatcher::{DispatchContext, DispatchOutcome, Dispatcher, StreamOutcome};
+use crate::catalog::{AdapterKind, catalog, default_adapters};
+use crate::config::{ProviderConfig, RetryPolicy, TimeoutConfig, ValidatedEndpoint};
+use crate::dispatcher::{
+    DispatchContext, DispatchOutcome, Dispatcher, StreamOutcome, MAX_RESPONSE_BYTES,
+};
 use crate::error::{ProviderError, ProviderErrorCode};
 use crate::gates::{Budget, PaidInferencePermit, QuotaLedger, TargetLocality};
-use crate::http::{CancellationToken, RustlsTransport};
+use crate::http::{CancellationToken, RustlsTransport, Transport};
+use crate::providers::openai::{build_models_list_request, parse_models_list_response};
+use crate::redact::Redactor;
 use crate::routing::{ProviderRegistration, RoutingRequest};
-use crate::secrets::SecretResolver;
-use crate::types::{CompletionRequest, ModelInfo};
+use crate::secrets::{AuthMaterial, CredentialRef, SecretResolver};
+use crate::types::{CompletionRequest, ListedModel, ModelInfo};
 
 /// Where a provider target runs, for the configuration format.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -198,6 +202,75 @@ impl ProviderRuntime {
             permit,
         };
         dispatcher.execute(&self.registrations, request, ctx, cancel)
+    }
+
+    /// List the models a provider currently offers, with the pricing
+    /// it reports. Metadata only: this sends no prompt, generates
+    /// nothing, touches no budget, ledger, or permit, and never
+    /// records verification. It runs BEFORE any configuration is
+    /// saved, so it takes the provider, the already-validated
+    /// endpoint, and the credential reference explicitly instead of
+    /// reading the runtime's registrations.
+    ///
+    /// Only OpenAI-compatible catalog providers are supported: the
+    /// models list is the `GET /v1/models` shape of that family.
+    /// A provider whose catalog entry requires an API key refuses
+    /// without a credential reference rather than listing
+    /// anonymously. The resolved key is registered with the
+    /// redactor before the call, exactly as dispatch does, so a
+    /// provider error echoing the key cannot leak it.
+    pub fn list_models(
+        &self,
+        provider: &str,
+        endpoint: &ValidatedEndpoint,
+        credential: Option<&CredentialRef>,
+        cancel: &CancellationToken,
+    ) -> Result<Vec<ListedModel>, ProviderError> {
+        let entry = catalog().into_iter().find(|e| e.id == provider).ok_or_else(|| {
+            ProviderError::new(
+                ProviderErrorCode::InvalidConfiguration,
+                format!("unknown provider: {provider}"),
+            )
+        })?;
+        if entry.kind != AdapterKind::OpenAiCompatible {
+            return Err(ProviderError::new(
+                ProviderErrorCode::Unsupported,
+                format!(
+                    "provider '{provider}' does not expose an OpenAI-compatible models list"
+                ),
+            ));
+        }
+        let needs_key = entry
+            .auth
+            .contains(&crate::secrets::AuthMethod::ApiKey);
+        let mut redactor = Redactor::new();
+        let auth = match credential {
+            Some(cred) => {
+                let material = self.resolver.resolve(cred)?;
+                match &material {
+                    AuthMaterial::ApiKey(s) | AuthMaterial::BearerToken(s) => {
+                        redactor.register(s.expose())
+                    }
+                    AuthMaterial::None => {}
+                }
+                material
+            }
+            None => {
+                if needs_key {
+                    return Err(ProviderError::new(
+                        ProviderErrorCode::AuthFailed,
+                        format!("provider '{provider}' requires an API key but no credential was supplied"),
+                    ));
+                }
+                AuthMaterial::None
+            }
+        };
+        let http_req = build_models_list_request(endpoint, &auth);
+        let mut response = self.transport.execute(&http_req, &self.timeouts, cancel)?;
+        let status = response.status;
+        let headers = response.headers.clone();
+        let body = response.read_body_capped(MAX_RESPONSE_BYTES)?;
+        parse_models_list_response(provider, &redactor, status, &headers, &body)
     }
 
     /// One authorized streamed dispatch. The returned outcome owns
