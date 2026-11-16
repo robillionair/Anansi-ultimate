@@ -28,8 +28,33 @@ test('guidance matcher: explain questions yield a query', () => {
   assert.deepEqual(matchGuidanceRequest('How does LEXI-COLLIDER work?'), { kind: 'explain', query: 'lexi-collider' });
   assert.deepEqual(matchGuidanceRequest('What is ChatGPT sign-in?'), { kind: 'explain', query: 'chatgpt sign-in' });
   assert.equal(matchGuidanceRequest('help'), null);
-  assert.equal(matchGuidanceRequest('set up openrouter'), null);
+  // Checkpoint 2 (AC-C2-1): the exact setup phrases open the
+  // guided OpenRouter flow. The previous expectation pinned
+  // 'set up openrouter' to null; the matcher contract changed
+  // deliberately with the setup flow, and the phrases stay exact.
+  assert.deepEqual(matchGuidanceRequest('set up openrouter'), { kind: 'setup' });
   assert.equal(matchGuidanceRequest('save this answer'), null);
+});
+
+test('guidance matcher: setup phrases open the OpenRouter flow, exactly', () => {
+  assert.deepEqual(matchGuidanceRequest('Help me set up OpenRouter.'), { kind: 'setup' });
+  assert.deepEqual(matchGuidanceRequest('Set up OpenRouter'), { kind: 'setup' });
+  assert.deepEqual(matchGuidanceRequest('Set up OpenRouter using free models'), { kind: 'setup' });
+  assert.equal(matchGuidanceRequest('set up a provider'), null);
+  assert.equal(matchGuidanceRequest('set up AI'), null);
+  assert.equal(matchGuidanceRequest('set up openrouter please'), null);
+  assert.equal(matchGuidanceRequest('help me set up open router'), null);
+});
+
+test('describeSetup is mode-aware for cloud chat', () => {
+  assert.equal(
+    describeSetup('cloud', null, null, { provider: 'openrouter', model: 'model-x', displayName: 'OpenRouter' }),
+    'Using OpenRouter / model-x — your messages go to OpenRouter for this answer.',
+  );
+  assert.equal(
+    describeSetup('cloud', null, null, null),
+    'No cloud model is chosen for Cloud chat yet. Set up OpenRouter to choose one.',
+  );
 });
 
 test('guidance matcher: explain without a capability term falls through to Mini', () => {

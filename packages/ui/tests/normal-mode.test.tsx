@@ -94,6 +94,7 @@ function message(overrides: Partial<ChatMessage>): ChatMessage {
     partial: '',
     result: null,
     miniResult: null,
+    cloudResult: null,
     error: '',
     context: [],
     savedNote: false,

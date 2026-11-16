@@ -5,7 +5,8 @@ import type { View } from './Navigation';
 export type GuidanceRequest =
   | { kind: 'model' }
   | { kind: 'navigate'; view: View }
-  | { kind: 'explain'; query: string };
+  | { kind: 'explain'; query: string }
+  | { kind: 'setup' };
 
 const MODEL_QUESTIONS = new Set([
   'which model am i using',
@@ -16,6 +17,17 @@ const MODEL_QUESTIONS = new Set([
   'what model is in use',
   'which model are you using',
   'what model are you',
+]);
+
+/// Exact phrases that open the guided OpenRouter setup flow
+/// (operator Checkpoint 2, AC-C2-1). The flow itself asks the
+/// cost-preference question explicitly; the phrase only opens it.
+/// Deliberately exact: "set up a provider" or "set up AI" do not
+/// match, so the matcher never guesses a setup intent.
+const SETUP_PHRASES = new Set([
+  'help me set up openrouter',
+  'set up openrouter',
+  'set up openrouter using free models',
 ]);
 
 const VIEW_BY_LABEL: Record<string, View> = {
@@ -143,6 +155,7 @@ function namesCapability(query: string): boolean {
 export function matchGuidanceRequest(text: string): GuidanceRequest | null {
   const normalized = normalize(text);
   if (MODEL_QUESTIONS.has(normalized)) return { kind: 'model' };
+  if (SETUP_PHRASES.has(normalized)) return { kind: 'setup' };
   const navigate = /^(open|go to|show me|take me to) (.+)$/.exec(normalized);
   if (navigate) {
     const view = VIEW_BY_LABEL[navigate[2]];
@@ -177,15 +190,22 @@ export function matchGuidanceRequest(text: string): GuidanceRequest | null {
 /// unit expectations that encoded that priority were corrected with
 /// this change; see operator-guidance.test.ts.
 export function describeSetup(
-  mode: 'help' | 'knowledge',
+  mode: 'help' | 'knowledge' | 'cloud',
   ai: ResolvedAi | null,
   mini: { state: string; reason?: string | null } | null,
+  cloud?: { provider: string; model: string; displayName?: string } | null,
 ): string {
   const knowledgeNote = ai
     ? ai.source === 'detected'
       ? ` ${ai.model} was detected as an installed model for My knowledge answers; it is not answering here.`
       : ` ${ai.model} is saved for My knowledge answers; it is not answering here.`
     : '';
+  if (mode === 'cloud') {
+    if (cloud) {
+      return `Using ${cloud.displayName ?? cloud.provider} / ${cloud.model} — your messages go to ${cloud.displayName ?? cloud.provider} for this answer.`;
+    }
+    return 'No cloud model is chosen for Cloud chat yet. Set up OpenRouter to choose one.';
+  }
   if (mode === 'knowledge') {
     if (ai) {
       return `Using ${ai.model} — on this computer${ai.source === 'detected' ? ' (detected installed model)' : ''}.`;
