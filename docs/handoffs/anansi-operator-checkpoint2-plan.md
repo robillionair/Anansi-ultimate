@@ -28,12 +28,12 @@ Windows-verified tip `cb70ab8c`. Checkpoint 2 ONLY.
    failure ends the stream with the bound target named. The TS
    client gains the `expectedTarget` option on stream-start (and
    dispatch, which already enforces it server-side).
-3. **Persisted cloud target.** Schema 14 migration
-   (`0014_cloud_chat.sql`): `cloud_chat_provider` /
-   `cloud_chat_model` on `workspace_settings`, nullable, set or
-   cleared as one unit via the settings op (tri-state discipline,
-   mirroring `LocalAiChoice`). `WorkspaceSettings` gains the two
-   `#[serde(default)]` fields; contracts regenerate.
+3. **Persisted cloud target.** Atomic JSON sidecar beside the
+   provider config, written by a new owner-only op
+   `providers-cloud-target-set` (set/clear) and reported by
+   `providers-status`; validated against live config on every
+   use. No SQLite schema change (see the R4 revision note in
+   the AC doc).
 4. **Cloud Chat mode.** `ChatMode` gains `'cloud'` with its own
    context slice. `runCloud` starts an approval-bound stream
    (ChooseModel + `chosen` + `expectedTarget` from the validated

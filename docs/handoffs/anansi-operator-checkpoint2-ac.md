@@ -42,15 +42,23 @@ not a silent substitution.
   message runs on the SAME approval-bound stream path as cloud
   Chat (one path, proven once), with a fixed prompt shown to the
   user before the click. It is not a second dispatch mechanism.
-- **R4 — Persisted cloud target.** There is no persisted "chosen
-  cloud provider/model" today (selection is per-call `chosen`).
-  The flow's save step persists the chosen target as a
-  WorkspaceSettings pair (`cloud_chat_provider` /
-  `cloud_chat_model`, schema 14, set/cleared as one unit, mirroring
-  the local-AI choice). Cloud Chat validates the persisted target
-  against live `providers-status` on entry; a stale target is
-  re-chosen, never silently substituted. Dispatch re-validates via
-  `expectedTarget` regardless.
+- **R4 — Persisted cloud target (REVISED 2026-11-16, before
+  implementation).** As first written, R4 proposed a schema 14
+  SQLite migration mirroring the local-AI choice. Grounding found
+  the schema bump's blast radius disproportionate for a two-field
+  preference: the storage migrator, the restore-validation schema
+  groups and staging migrators, the vault version allow-list, and
+  the release acceptance scripts all key off the schema version
+  (the schema 13 slice touched all of them). Revised: the cloud
+  Chat target persists as an atomic JSON sidecar beside the
+  provider config (`<root>/provider-config/<workspace>
+  .cloud-target.json`, `{provider, model}` or absent), written
+  by a new owner-only op `providers-cloud-target-set`
+  (set/clear), reported by `providers-status`, and validated
+  against live config on every use. No SQLite schema change. The
+  restart promise is unchanged: the target survives restart and a
+  stale target is re-chosen, never silently substituted. Dispatch
+  re-validates via `expectedTarget` regardless.
 - **R5 — Free-only.** Enforced in the backend from the provider's
   CURRENT pricing response: exact-zero prompt AND completion
   prices, parsed as decimals. A model name containing "free"
