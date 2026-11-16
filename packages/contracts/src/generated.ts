@@ -4892,6 +4892,15 @@ export interface ProviderStatusOrphanedCredential {
   reference: string;
 }
 export interface ProviderStatusEntry {
+  /**
+   * The full configured base URL. Configuration metadata, not
+   * a secret (catalog defaults are public; custom URLs are
+   * user-entered and shown in full in the setup review). The
+   * approval binding for cloud Chat needs the exact endpoint
+   * the live configuration carries; the host alone cannot
+   * rebuild it.
+   */
+  baseUrl: string;
   baseUrlHost: string;
   /**
    * A dispatch has succeeded for THIS saved connection — the

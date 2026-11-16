@@ -17813,6 +17813,10 @@
       },
       "ProviderStatusEntry": {
         "properties": {
+          "baseUrl": {
+            "description": "The full configured base URL. Configuration metadata, not\na secret (catalog defaults are public; custom URLs are\nuser-entered and shown in full in the setup review). The\napproval binding for cloud Chat needs the exact endpoint\nthe live configuration carries; the host alone cannot\nrebuild it.",
+            "type": "string"
+          },
           "baseUrlHost": {
             "type": "string"
           },
@@ -17853,6 +17857,7 @@
           "provider",
           "displayName",
           "baseUrlHost",
+          "baseUrl",
           "locality",
           "enabled",
           "models",

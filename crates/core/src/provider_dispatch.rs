@@ -263,6 +263,13 @@ pub struct ProviderStatusEntry {
     pub provider: String,
     pub display_name: String,
     pub base_url_host: String,
+    /// The full configured base URL. Configuration metadata, not
+    /// a secret (catalog defaults are public; custom URLs are
+    /// user-entered and shown in full in the setup review). The
+    /// approval binding for cloud Chat needs the exact endpoint
+    /// the live configuration carries; the host alone cannot
+    /// rebuild it.
+    pub base_url: String,
     pub locality: String,
     pub enabled: bool,
     pub models: Vec<ProviderStatusModel>,
@@ -3335,6 +3342,7 @@ pub fn providers_command(
                                 .map(|e| e.display_name.to_string())
                                 .unwrap_or_else(|| p.config.provider.clone()),
                             base_url_host,
+                            base_url: p.config.base_url.clone(),
                             locality: format!("{:?}", p.locality),
                             enabled: p.config.enabled,
                             models: p
