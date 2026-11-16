@@ -97,6 +97,40 @@ test('mini chat: real engine answers offline, stops, retries, saves, restarts', 
     }
   });
 
+  // This no-model scenario is independent of host-installed runtimes.
+  await page.route('**/v1/ai/discovery', async (route) => {
+    let custom: unknown;
+    try {
+      custom = JSON.parse(route.request().postData() ?? '{}').customEndpoints;
+    } catch {
+      custom = undefined;
+    }
+    if (Array.isArray(custom) && custom.length > 0) {
+      await route.continue();
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        contractVersion: 1,
+        downloadConsentRequired: false,
+        hardware: {
+          architecture: 'x86_64',
+          availableRamBytes: 4294967296,
+          freeStorageBytes: 21474836480,
+          gpuName: null,
+          logicalCpuCores: 4,
+          totalRamBytes: 8589934592,
+          vramBytes: null,
+        },
+        recommendations: [],
+        runtimes: [],
+      }),
+    });
+  });
+
+
   try {
     await startApi();
 

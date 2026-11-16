@@ -9,7 +9,7 @@ import path from 'node:path';
  * MA-W01 at the UI level: replacement model bytes with a rewritten
  * adjacent manifest (self-consistent hashes, genuine provenance labels)
  * must be refused by the compiled approved release — Chat shows the
- * truthful unavailable state and the composer stays disabled, so the
+ * truthful unavailable state and general inference refuses, so the
  * replacement bytes are never executed. Requires ANANSI_MINI_ASSETS
  * pointing at real acquired assets (the tampered set is built from
  * hardlinks plus a garbage model file); skips without it.
@@ -26,7 +26,8 @@ test('mini tampered assets: rewritten manifest is refused, chat stays unavailabl
   // Build the tampered set: every source file hardlinked (copy fallback
   // across devices), except the model file, which is replaced by garbage
   // bytes with the manifest rewritten to match them.
-  const manifest = JSON.parse(fs.readFileSync(path.join(source!, 'mini-assets.json'), 'utf8'));
+  const sourceManifest = fs.readFileSync(path.join(source!, 'mini-assets.json'), 'utf8');
+  const manifest = JSON.parse(sourceManifest);
   const linkOrCopy = (from: string, to: string) => {
     try {
       fs.linkSync(from, to);
@@ -41,7 +42,7 @@ test('mini tampered assets: rewritten manifest is refused, chat stays unavailabl
       if (entry.isDirectory()) {
         fs.mkdirSync(to, { recursive: true });
         linkTree(from, to);
-      } else if (entry.name !== manifest.model.file) {
+      } else if (entry.name !== manifest.model.file && entry.name !== 'mini-assets.json') {
         linkOrCopy(from, to);
       }
     }
@@ -52,6 +53,8 @@ test('mini tampered assets: rewritten manifest is refused, chat stays unavailabl
   manifest.model.sha256 = createHash('sha256').update(garbage).digest('hex');
   manifest.model.bytes = garbage.length;
   fs.writeFileSync(path.join(tampered, 'mini-assets.json'), JSON.stringify(manifest, null, 2));
+  // The mutable fixture manifest must never share the source inode.
+  expect(fs.readFileSync(path.join(source!, 'mini-assets.json'), 'utf8')).toBe(sourceManifest);
 
   let child: ChildProcess | undefined;
   let pairing: { endpoint: string; token: string } = { endpoint: '', token: '' };
