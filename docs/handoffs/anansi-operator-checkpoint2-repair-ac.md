@@ -111,7 +111,24 @@ not as the repair.
   no new op, no new contract.
 - **AC-CR7 (reviewer probes).** The unchanged probe spec
   fails 0/3 before the fix (reproduced on Linux) and passes
-  3/3 after it, on the final tip.
+  2/3 after it. CORRECTION (found during reproduction, before
+  the fix commit): the probe's `providers-stream-poll` mock
+  returns `{contractVersion, events, done}` without the
+  `disclosure` field the `ProviderPollResponse` contract
+  requires (`crates/core/src/provider_dispatch.rs`, verified
+  against the generated validator: `must have required
+  property 'disclosure'`). The client therefore rejects the
+  first poll, the test run fails before the close, and no
+  live run exists for teardown to cancel — the test-close
+  scenario cannot observe C2-W03 as written, on any
+  platform, with any correct implementation. The probe file
+  is NOT edited. The repair is proven instead by AC-CR8's
+  contract-valid tests and by a throwaway adapted copy of
+  the probe (one line: the poll mock gains the same
+  disclosure object the probe's stream-start mock already
+  carries), which passes 3/3; the throwaway copy is deleted
+  and never committed. The delivery handoff proposes that
+  exact one-line adaptation for the Windows rerun.
 - **AC-CR8 (synchronized added tests).** A new spec
   mirroring the probe harness (gated synthetic responses)
   covers: save-cancel with late failure (removal once, no
