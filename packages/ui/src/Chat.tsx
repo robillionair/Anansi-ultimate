@@ -466,7 +466,10 @@ export function Chat({
     } catch (err) {
       if (epoch.current === myEpoch && !cancelled.current) {
         const message = err instanceof Error ? err.message : 'Unable to complete the answer.';
-        patchMessage(id, { state: 'failed', error: message, partial: '' });
+        // A failed cloud turn names the bound target: the stream
+        // never switches provider, model, endpoint, locality, or
+        // cost, so the failure belongs to this target alone.
+        patchMessage(id, { state: 'failed', error: `Cloud chat via ${target.displayName} / ${target.model} failed: ${message}`, partial: '' });
         setStatusText('The answer failed.');
       }
     } finally {
@@ -794,7 +797,7 @@ export function Chat({
               ? cloudLoading
                 ? 'Checking Cloud Chat setup…'
                 : resolvedCloud.target
-                  ? <>Using <strong>{resolvedCloud.target.displayName} / {resolvedCloud.target.model}</strong> — your messages go to {resolvedCloud.target.displayName}. {resolvedCloud.target.cost !== 'free' ? `Each message authorizes up to ${CLOUD_CHAT_PERMIT_TOKENS.toLocaleString()} estimated tokens.` : 'Free model — no spending is authorized.'} <button type="button" className="text-button" onClick={() => setShowTargetChooser(true)}>Choose a different target</button></>
+                  ? <>Using <strong>{resolvedCloud.target.displayName} / {resolvedCloud.target.model}</strong> — your messages go to {resolvedCloud.target.displayName}. {resolvedCloud.target.cost !== 'free' ? `Each message authorizes up to ${CLOUD_CHAT_PERMIT_TOKENS.toLocaleString()} estimated tokens, with the Zero-Cost Lock off for that message only.` : 'Free model — the Zero-Cost Lock stays on and no spending is authorized.'} <button type="button" className="text-button" onClick={() => setShowTargetChooser(true)}>Choose a different target</button></>
                   : (resolvedCloud.reason || 'No cloud model is chosen yet.')
               : miniResolving
                 ? 'Checking ANANSI Mini…'

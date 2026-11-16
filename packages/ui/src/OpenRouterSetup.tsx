@@ -472,9 +472,11 @@ export function OpenRouterSetup({
           <dl>
             <div><dt>Provider</dt><dd>OpenRouter</dd></div>
             <div><dt>Endpoint</dt><dd>{baseUrl}</dd></div>
+            <div><dt>Locality</dt><dd>Cloud — your messages go to OpenRouter</dd></div>
             <div><dt>Model</dt><dd>{selected.id}</dd></div>
             <div><dt>Pricing</dt><dd>{pricingLabel(selected)}</dd></div>
             <div><dt>Credential</dt><dd>Stored in your operating system&rsquo;s credential store</dd></div>
+            <div><dt>Zero-Cost Lock</dt><dd>{costClassFor(selected) === 'free' ? 'Stays on — this model is free, so no spending is authorized.' : 'Stays on everywhere except a single message you explicitly approve, each with its own bounded permit.'}</dd></div>
             <div><dt>Cloud Chat</dt><dd>Will use OpenRouter / {selected.id}</dd></div>
           </dl>
           <p className="help">Saving preserves your other providers and your budget. Provider API billing is separate from any ChatGPT subscription; this setup never asks for a ChatGPT login.</p>
@@ -505,7 +507,7 @@ export function OpenRouterSetup({
             <p>
               Send one test message to OpenRouter / {savedModel.id}: “{CLOUD_TEST_PROMPT}”
               {costClassFor(savedModel) !== 'free' &&
-                ` This test authorizes up to ${CLOUD_TEST_PERMIT_TOKENS} estimated tokens for this one message only.`}
+                ` This test authorizes up to ${CLOUD_TEST_PERMIT_TOKENS} estimated tokens for this one message only, with the Zero-Cost Lock off for this message only.`}
             </p>
             {testState === 'running' && (
               <>
