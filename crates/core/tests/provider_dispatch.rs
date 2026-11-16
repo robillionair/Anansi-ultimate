@@ -1547,7 +1547,7 @@ fn expected_target_with_choose_model_dispatches_to_the_exact_target() {
 }
 
 #[test]
-fn stream_start_refuses_expected_target_before_traffic() {
+fn stream_start_enforces_expected_target_before_traffic() {
     let (_dir, core, ws) = core();
     let fake_b = start_fake_ollama();
     let fake_a = start_fake_ollama();
@@ -1569,8 +1569,11 @@ fn stream_start_refuses_expected_target_before_traffic() {
     assert_eq!(err.code, ErrorCode::InvalidRequest);
     assert_eq!(fake_a.hits.load(Ordering::SeqCst), 0);
 
-    // Even a matching expected target is refused: stream-start does
-    // not enforce the binding, so accepting it would be a lie.
+    // Even a matching expected target is refused in auto mode:
+    // the binding requires chooseModel with an explicit chosen
+    // pair, exactly like unary dispatch. The chooseModel positive
+    // case (a bound stream serving the exact target) is covered
+    // by operator_checkpoint2.rs.
     let err = stream_start(
         &core,
         &ws,
