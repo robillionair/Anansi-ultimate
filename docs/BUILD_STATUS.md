@@ -2155,3 +2155,7 @@ Incoming source `63ca1cbd9` verified (ZIP/manifest 5/5, full bundle, accepted CP
 ## 2026-11-17 — Operator Checkpoint 2 repair: focused Windows PASS
 
 Incoming `13de29df4` verified (manifest 8/8, complete bundle, exact ancestry). C2-W01..03 closed in focused scope: final browser 19/19, current backend integration 10/10, UI 404/404, Node 93/93 + backup/recovery 13/13, TypeScript/contracts/docs/web/API checks pass. Reviewer corrected a missing required disclosure in the old poll mock; old C2-W03 probe evidence withdrawn and replaced with corrected old-component 0/3 versus repaired 3/3, plus seven synchronized lifecycle scenarios. Only reviewer probe/docs changed locally; production repair preserved. Native credential click-through, full desktop journey, installer promotion and standing gates remain open; no live cloud or paid inference. [Review](reviews/operator-cp2-repair-windows-2026-11-17.md).
+
+## 2026-11-17 — Native provider credential qualification held; owner requests installer for self-test
+
+Current native candidate builds, but the user confirms no separate credential dialog while setup waits. NATIVE-CRED-01 remains open, root cause unestablished; no key/provider request. Independent native cleanup check confirms all owned test references absent. Focused lifecycle 19/19 acceptance unchanged. Owner requests installer artifact for manual testing, not an assertion that native qualification passed. [Native attempt](reviews/operator-cp2-native-attempt-2026-11-17.md).
