@@ -167,7 +167,7 @@ for (const scenario of ['credential-cancel', 'save-cancel', 'test-close']) test(
       value={contractVersion:1,providers:['openrouter'],added:'openrouter',updated:false};
     } else if(op === 'providers-cloud-target-set'){targetSets++;value={contractVersion:1,target:{provider:'openrouter',model:'review/free'}};}
     else if(op === 'providers-stream-start') value={contractVersion:1,runId:'review-run',capability:'review-capability',disclosure:{attempts:[],costClass:'free',endpointHost:'openrouter.ai',estimatedInputTokens:10,local:false,messageCount:1,model:'review/free',provider:'openrouter',redactionCount:0,routingMode:'chooseModel',routingReason:'review',segmentCount:1}};
-    else if(op === 'providers-stream-poll'){polls++;value={contractVersion:1,events:[],done:false};}
+    else if(op === 'providers-stream-poll'){polls++;value={contractVersion:1,events:[],done:false,disclosure:{attempts:[],costClass:'free',endpointHost:'openrouter.ai',estimatedInputTokens:10,local:false,messageCount:1,model:'review/free',provider:'openrouter',redactionCount:0,routingMode:'chooseModel',routingReason:'review',segmentCount:1}};}
     else if(op === 'providers-stream-cancel'){cancels++;value={contractVersion:1,cancelled:true};}
     else {await route.continue();return;}
     await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(value)});
