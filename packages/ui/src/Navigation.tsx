@@ -1,7 +1,7 @@
-export type View = 'workspace'|'dashboard'|'settings'|'connection'|'memory'|'notes'|'projects'|'tasks'|'people'|'records'|'documents'|'jobs'|'backups'|'search'|'models'|'ask'|'providers'|'mcp'|'chat'|'knowledge'|'create';
+export type View = 'workspace'|'dashboard'|'settings'|'connection'|'memory'|'notes'|'projects'|'tasks'|'people'|'records'|'documents'|'jobs'|'backups'|'search'|'models'|'ask'|'providers'|'mcp'|'chat'|'knowledge'|'create'|'decisions';
 export type UiMode = 'normal'|'advanced';
-export const normalViews: View[] = ['chat','knowledge','create','projects','settings'];
-export const advancedViews: View[] = ['dashboard','ask','projects','tasks','people','search','memory','notes','records','documents','jobs','backups','models','providers','mcp','settings','connection'];
+export const normalViews: View[] = ['chat','decisions','knowledge','create','projects','settings'];
+export const advancedViews: View[] = ['dashboard','decisions','ask','projects','tasks','people','search','memory','notes','records','documents','jobs','backups','models','providers','mcp','settings','connection'];
 export function listedIn(mode: UiMode, view: View): boolean {
   return mode === 'normal' ? normalViews.includes(view) : advancedViews.includes(view);
 }
@@ -16,10 +16,11 @@ export const plannedGroups = [
   {name:'WORK',items:['Team Workspace','Automations']},
   {name:'SYSTEM',items:['AI Matrix','Integrations']},
 ];
-export function Navigation({view,hasWorkspace,mode,onNavigate}:{view:View;hasWorkspace:boolean;mode:UiMode;onNavigate:(view:View)=>void}) {
+export function Navigation({view,hasWorkspace,mode,onNavigate,decisionsCount=0}:{view:View;hasWorkspace:boolean;mode:UiMode;onNavigate:(view:View)=>void;decisionsCount?:number}) {
   if (mode === 'normal') {
     return <nav aria-label="Main navigation">
       <button disabled={!hasWorkspace} aria-current={view==='chat'?'page':undefined} onClick={()=>onNavigate('chat')}>Chat</button>
+      <button disabled={!hasWorkspace} aria-current={view==='decisions'?'page':undefined} onClick={()=>onNavigate('decisions')}>Decisions{decisionsCount>0&&<span className="nav-badge" aria-label={decisionsCount+' decisions waiting'}>{decisionsCount}</span>}</button>
       <button disabled={!hasWorkspace} aria-current={view==='knowledge'?'page':undefined} onClick={()=>onNavigate('knowledge')}>My knowledge</button>
       <button disabled={!hasWorkspace} aria-current={view==='create'?'page':undefined} onClick={()=>onNavigate('create')}>Create</button>
       <button disabled={!hasWorkspace} aria-current={view==='projects'?'page':undefined} onClick={()=>onNavigate('projects')}>Projects</button>
@@ -30,6 +31,7 @@ export function Navigation({view,hasWorkspace,mode,onNavigate}:{view:View;hasWor
   return <nav aria-label="Main navigation">
     <p className="nav-group">HOME</p>
     <button disabled={!hasWorkspace} aria-current={view==='dashboard'?'page':undefined} onClick={()=>onNavigate('dashboard')}>Dashboard</button>
+    <button disabled={!hasWorkspace} aria-current={view==='decisions'?'page':undefined} onClick={()=>onNavigate('decisions')}>Decisions{decisionsCount>0&&<span className="nav-badge" aria-label={decisionsCount+' decisions waiting'}>{decisionsCount}</span>}</button>
     <button disabled={!hasWorkspace} aria-current={view==='ask'?'page':undefined} onClick={()=>onNavigate('ask')}>Ask ANANSI</button>
     <p className="nav-group">WORK</p>
     <button disabled={!hasWorkspace} aria-current={view==='projects'?'page':undefined} onClick={()=>onNavigate('projects')}>Projects</button>

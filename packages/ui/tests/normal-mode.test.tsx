@@ -225,15 +225,16 @@ test('app connections view explains its purpose and keeps the approval-per-call 
   assert.ok(html.includes('remote servers are never called'));
 });
 
-test('header offers Connection details before any workspace exists, and Normal nav stays five entries', () => {
+test('header offers Connection details before any workspace exists, and Normal nav stays six entries', () => {
   const html = renderToStaticMarkup(
     <Workspace client={null} native={false} connection={<section>stub connection</section>} connected={false} busy={false} />,
   );
   assert.ok(html.includes('Connection details'));
   assert.ok(html.includes('connection-button'));
   const nav = html.slice(html.indexOf('<nav aria-label="Main navigation">'), html.indexOf('</nav>'));
-  assert.equal((nav.match(/<button/g) ?? []).length, 5);
+  assert.equal((nav.match(/<button/g) ?? []).length, 6);
   assert.ok(!nav.includes('>Connection<'));
+  assert.ok(nav.includes('Decisions'));
   for (const label of ['Chat', 'My knowledge', 'Create', 'Projects', 'Settings']) assert.ok(nav.includes(`>${label}<`));
 });
 

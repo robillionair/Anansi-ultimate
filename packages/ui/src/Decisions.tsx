@@ -1,0 +1,251 @@
+import { useEffect, useState } from 'react';
+import type { Client } from '@anansi/contracts';
+import type { View } from './Navigation';
+import {
+  DEMO_DECISIONS,
+  proposedMemoryCards,
+  type DecisionCard,
+  type DecisionChoice,
+  type DecisionDetailLevel,
+} from './decisions';
+
+// Decisions Slice 1 (UNVERIFIED — see unverified/decisions-slice1/README.md).
+// Calm one-card queue. Demo decisions are local in-tab state only; wired
+// memory cards deep-link to Memory's consent flow. Nothing destructive or
+// paid is approved here.
+
+const CONFIRM_PAUSE_MS = 1500;
+
+interface LogEntry {
+  cardId: string;
+  problem: string;
+  choiceLabel: string;
+}
+
+export function DecisionsView({
+  cards,
+  level,
+  onLevelChange,
+  onNavigate,
+  onCountChange,
+}: {
+  cards: DecisionCard[];
+  level: DecisionDetailLevel;
+  onLevelChange: (level: DecisionDetailLevel) => void;
+  onNavigate: (view: View) => void;
+  onCountChange?: (count: number) => void;
+}) {
+  const [queue, setQueue] = useState<DecisionCard[]>(cards);
+  const [log, setLog] = useState<LogEntry[]>([]);
+  const [confirming, setConfirming] = useState<DecisionChoice | null>(null);
+  const [armed, setArmed] = useState(false);
+
+  useEffect(() => setQueue(cards), [cards]);
+  useEffect(() => onCountChange?.(queue.length), [queue.length, onCountChange]);
+  useEffect(() => {
+    if (!confirming) return;
+    setArmed(false);
+    const timer = setTimeout(() => setArmed(true), CONFIRM_PAUSE_MS);
+    return () => clearTimeout(timer);
+  }, [confirming]);
+
+  const card = queue[0];
+
+  function decide(choice: DecisionChoice) {
+    if (!card) return;
+    if (choice.deepLink) {
+      onNavigate(choice.deepLink);
+      return;
+    }
+    setLog((entries) => [...entries, { cardId: card.id, problem: card.problem, choiceLabel: choice.label }]);
+    setQueue((rest) => rest.slice(1));
+    setConfirming(null);
+  }
+
+  function choose(choice: DecisionChoice) {
+    if (card && card.blast === 'high' && !choice.deepLink) {
+      setConfirming(choice);
+      return;
+    }
+    decide(choice);
+  }
+
+  function decideLater() {
+    setQueue((rest) => (rest.length > 1 ? [...rest.slice(1), rest[0]] : rest));
+    setConfirming(null);
+  }
+
+  function undo() {
+    const last = log[log.length - 1];
+    if (!last) return;
+    const original = cards.find((c) => c.id === last.cardId);
+    setLog((entries) => entries.slice(0, -1));
+    if (original) setQueue((rest) => [original, ...rest]);
+  }
+
+  return (
+    <section className="decisions" aria-labelledby="decisions-title">
+      <div className="decisions-toolbar" role="group" aria-label="Detail level">
+        {(['simple', 'detailed', 'ultra'] as DecisionDetailLevel[]).map((option) => (
+          <button
+            key={option}
+            type="button"
+            className={level === option ? '' : 'secondary'}
+            aria-pressed={level === option}
+            onClick={() => onLevelChange(option)}
+          >
+            {option === 'simple' ? 'Simple' : option === 'detailed' ? 'Detailed' : 'Ultra'}
+          </button>
+        ))}
+      </div>
+
+      {!card ? (
+        <section className="card decisions-card">
+          <h2 id="decisions-title">All clear</h2>
+          <p>Nothing needs you right now. ANANSI will bring the next decision here.</p>
+          {log.length > 0 && (
+            <div className="actions">
+              <button type="button" className="secondary" onClick={undo}>
+                Undo last decision
+              </button>
+            </div>
+          )}
+        </section>
+      ) : (
+        <section className="card decisions-card" aria-labelledby="decisions-title">
+          <p className="decisions-eyebrow">
+            ANANSI needs you · {queue.length} waiting
+            {card.source === 'demo' && <span className="badge">Demo</span>}
+          </p>
+          <h2 id="decisions-title">{card.problem}</h2>
+          <p>{card.context}</p>
+
+          {confirming ? (
+            <div className="decisions-confirm" role="alertdialog" aria-label="Just to be sure">
+              <h3>Just to be sure</h3>
+              <p>
+                <strong>{confirming.label}</strong>
+              </p>
+              <p>Then: {confirming.then}</p>
+              <div className="actions">
+                <button type="button" disabled={!armed} onClick={() => decide(confirming)}>
+                  {armed ? 'Confirm' : 'Take a moment…'}
+                </button>
+                <button type="button" className="secondary" onClick={() => setConfirming(null)}>
+                  Go back
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="decisions-choices">
+              {card.choices.map((choice) => (
+                <button
+                  key={choice.id}
+                  type="button"
+                  className={choice.suggested ? 'decisions-choice suggested' : 'decisions-choice secondary'}
+                  onClick={() => choose(choice)}
+                >
+                  <span className="decisions-choice-label">
+                    {choice.label}
+                    {choice.suggested && <span className="badge ready">Team suggestion</span>}
+                  </span>
+                  <span className="decisions-choice-then">Then: {choice.then}</span>
+                </button>
+              ))}
+              <button type="button" className="text-button" onClick={decideLater}>
+                Decide later
+              </button>
+            </div>
+          )}
+
+          <details className="decisions-details" open={level !== 'simple'}>
+            <summary>See the details behind this</summary>
+            <ul>
+              {card.details.map((detail) => (
+                <li key={detail}>{detail}</li>
+              ))}
+            </ul>
+            {level === 'ultra' && <p className="help">Record: {card.record}</p>}
+          </details>
+
+          {queue.length > 1 && (
+            <div className="decisions-upcoming">
+              <h3>Also waiting</h3>
+              <ul>
+                {queue.slice(1).map((next) => (
+                  <li key={next.id}>{next.problem}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </section>
+      )}
+
+      {level !== 'simple' && log.length > 0 && (
+        <section className="card decisions-log" aria-label="Decision log">
+          <h3>Decision log</h3>
+          <ul>
+            {log.map((entry, index) => (
+              <li key={`${entry.cardId}-${index}`}>
+                {entry.problem} — <strong>{entry.choiceLabel}</strong>
+              </li>
+            ))}
+          </ul>
+          <div className="actions">
+            <button type="button" className="secondary" onClick={undo}>
+              Undo last decision
+            </button>
+          </div>
+        </section>
+      )}
+    </section>
+  );
+}
+
+export function Decisions({
+  client,
+  workspaceId,
+  onNavigate,
+  onCountChange,
+}: {
+  client: Client;
+  workspaceId: string;
+  onNavigate: (view: View) => void;
+  onCountChange?: (count: number) => void;
+}) {
+  const [level, setLevel] = useState<DecisionDetailLevel>('simple');
+  const [memoryCards, setMemoryCards] = useState<DecisionCard[]>([]);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    client
+      .listMemories(workspaceId, { offset: 0, limit: 100 })
+      .then((list) => {
+        if (active) setMemoryCards(proposedMemoryCards(list.memories));
+      })
+      .catch((e) => {
+        if (active) setError(e instanceof Error ? e.message : 'Could not load proposed memories.');
+      });
+    return () => {
+      active = false;
+    };
+  }, [client, workspaceId]);
+
+  return (
+    <>
+      {error && (
+        <p className="error" role="alert">
+          {error} Demo cards are still shown.
+        </p>
+      )}
+      <DecisionsView
+        cards={[...memoryCards, ...DEMO_DECISIONS]}
+        level={level}
+        onLevelChange={setLevel}
+        onNavigate={onNavigate}
+        onCountChange={onCountChange}
+      />
+    </>
+  );
+}

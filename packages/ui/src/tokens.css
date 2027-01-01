@@ -22,3 +22,19 @@ summary{cursor:pointer;padding:12px 0;min-height:44px}fieldset{border:0;margin:2
 header{flex-wrap:wrap}
 .chat-white{background:#fff;max-width:760px;margin:0 auto}.chat-white .chat-timeline{max-height:56vh;overflow-y:auto;scrollbar-gutter:stable}.chat-white .chat-timeline:focus-visible{outline:3px solid #9370e8;outline-offset:3px}.chat-modes{display:flex;gap:16px;flex-wrap:wrap;margin:12px 0 4px}.chat-modes label{display:flex;gap:6px;align-items:center;cursor:pointer}.chat-mini-answer{border-left:3px solid #9370e8;padding-left:12px}.chat-mini-answer p{overflow-wrap:anywhere}
 @media (prefers-reduced-motion:reduce){.chat-white .chat-timeline{scroll-behavior:auto}}
+
+/* Decisions Slice 1 (UNVERIFIED) — calm queue, real tokens, no LARP styling. */
+.nav-badge{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 6px;margin-left:8px;border-radius:11px;background:#6443bd;color:#fff;font-size:12px;font-weight:700;vertical-align:middle}
+.decisions{max-width:760px}
+.decisions-toolbar{display:flex;gap:8px;margin-bottom:18px}
+.decisions-card h2{font-size:26px;line-height:1.25}
+.decisions-eyebrow{display:flex;align-items:center;gap:10px;font-size:12px;letter-spacing:1.5px;font-weight:700;color:#575061;text-transform:uppercase}
+.decisions-choices{display:grid;gap:12px;margin-top:22px}
+.decisions-choice{display:grid;gap:6px;text-align:left;padding:16px 18px;border-radius:12px}
+.decisions-choice-label{display:flex;align-items:center;gap:10px;font-size:16px}
+.decisions-choice-then{font-weight:400;font-size:14px;opacity:.85}
+.decisions-confirm{margin-top:22px;border:1px solid #d8d4df;border-radius:12px;padding:18px;background:#f4efff}
+.decisions-details{margin-top:20px}
+.decisions-upcoming{margin-top:24px;border-top:1px solid #e8e5ec;padding-top:14px}
+.decisions-upcoming ul{color:#65616d;line-height:1.7}
+.decisions-log{margin-top:24px}

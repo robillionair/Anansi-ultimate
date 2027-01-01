@@ -124,7 +124,7 @@ test('navigation has a small active set, complete grouped unavailable tools and 
   assert.match(html, /aria-current="page"[^>]*>Dashboard<\/button>/);
   assert.doesNotMatch(html, />Workspace<\/button>/);
   assert.ok(html.includes('disabled=""'));
-  assert.equal((html.match(/<button/g) || []).length, 17);
+  assert.equal((html.match(/<button/g) || []).length, 18); // +Decisions (Slice 1, unverified)
   assert.ok(!plannedGroups.some(group=>group.items.includes('Search')));
   assert.ok(!plannedGroups.some(group=>group.items.includes('MCP')));
   assert.ok(!plannedGroups.some(group=>group.items.includes('Product Forge')));
@@ -141,10 +141,10 @@ test('navigation has a small active set, complete grouped unavailable tools and 
   assert.ok(html.includes('separate consent'));
 });
 
-test('normal navigation lists exactly Chat, My knowledge, Create, Projects, Settings in order', () => {
+test('normal navigation lists exactly Chat, Decisions, My knowledge, Create, Projects, Settings in order', () => {
   const html = renderToStaticMarkup(<Navigation view="chat" hasWorkspace={true} mode="normal" onNavigate={() => {}} />);
-  assert.equal((html.match(/<button/g) || []).length, 5);
-  const order = ['>Chat</button>', '>My knowledge</button>', '>Create</button>', '>Projects</button>', '>Settings</button>'];
+  assert.equal((html.match(/<button/g) || []).length, 6);
+  const order = ['>Chat</button>', '>Decisions</button>', '>My knowledge</button>', '>Create</button>', '>Projects</button>', '>Settings</button>'];
   let last = -1;
   for (const label of order) {
     const at = html.indexOf(label);
