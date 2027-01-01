@@ -1,5 +1,6 @@
 import type { MemoryMetadata } from '@anansi/contracts';
 import type { View } from './Navigation';
+import type { WorkItem } from './work-items';
 
 // Slice 1 decision cards. See unverified/decisions-slice1/README.md (UNVERIFIED).
 // Demo cards are derived from real past deliveries and labelled in the UI.
@@ -28,7 +29,41 @@ export interface DecisionCard {
   choices: DecisionChoice[];
   details: string[];
   record: string;
+  /** Slice 2: delegated-work object checked by the independent verifier. */
+  workItem?: WorkItem;
 }
+
+const slice1WorkItem: WorkItem = {
+  id: 'wi-decisions-slice1',
+  outcome: 'Decisions tab with calm queue, on its own unverified branch',
+  workflow: 'code-delivery',
+  blast: 'medium',
+  permissions: ['edit UI package', 'push own branch', 'no merge to master'],
+  budget: { limit: 0, spent: 0, unit: 'EUR paid inference' },
+  status: 'awaiting-decision',
+  claims: [
+    { text: 'Linux UI battery passes', evidenceIds: ['ev-ui'] },
+    { text: 'Branch pushed, master untouched', evidenceIds: ['ev-tip'] },
+  ],
+  evidence: [
+    { id: 'ev-ui', label: 'UI tests', ref: '410/410 at slice tree' },
+    { id: 'ev-tip', label: 'Remote tip', ref: 'a87d16fd muse/decisions-slice1' },
+  ],
+  artifact: { name: 'slice1 branch tip', declaredHash: 'a87d16fd', actualHash: 'a87d16fd' },
+  tests: { passed: 410, total: 410, label: 'UI tests (Linux)' },
+  scope: {
+    declaredFiles: ['packages/ui/src/Decisions.tsx','packages/ui/src/decisions.ts','packages/ui/src/Navigation.tsx','packages/ui/src/Workspace.tsx','packages/ui/src/tokens.css'],
+    changedFiles: ['packages/ui/src/Decisions.tsx','packages/ui/src/decisions.ts','packages/ui/src/Navigation.tsx'],
+  },
+};
+
+// Deliberately wrong hash: demo of the verifier amber path (AC4).
+const injectedErrorWorkItem: WorkItem = {
+  ...slice1WorkItem,
+  id: 'wi-injected-error-demo',
+  outcome: 'Demo delivery with a deliberately wrong artifact hash',
+  artifact: { name: 'demo artifact', declaredHash: 'deadbeef', actualHash: 'a87d16fd' },
+};
 
 export const DEMO_DECISIONS: DecisionCard[] = [
   {
@@ -84,6 +119,7 @@ export const DEMO_DECISIONS: DecisionCard[] = [
       'Outstanding: reviewer probe decision, native CredUI click-through.',
     ],
     record: 'demo · operator Checkpoint 2 repair tip 13de29df',
+    workItem: slice1WorkItem,
   },
   {
     id: 'demo-mcp-authorize',
@@ -132,6 +168,30 @@ export const DEMO_DECISIONS: DecisionCard[] = [
     details: ['Installer: ANANSI Ultimate_0.1.0_x64-setup.exe, NotSigned, not installed.'],
     record: 'demo · preserved installer, gates G2/G5 partial',
   },
+  {
+    id: 'demo-injected-error',
+    source: 'demo',
+    problem: 'Demo: a delivery whose hash does not match',
+    context:
+      'This demo card deliberately declares the wrong artifact hash, so you can see the independent checker flag it. A flagged card is never shown as clean.',
+    blast: 'medium',
+    choices: [
+      {
+        id: 'send-back',
+        label: 'Send it back to be fixed',
+        then: 'The delivery is not accepted until the hash matches and checks pass.',
+        suggested: true,
+      },
+      {
+        id: 'hold-flagged',
+        label: 'Hold it, flagged',
+        then: 'Nothing is accepted. The flag stays visible.',
+      },
+    ],
+    details: ['Injected error for demonstration; not live pending work.'],
+    record: 'demo · injected-error verifier demonstration',
+    workItem: injectedErrorWorkItem,
+  },
 ];
 
 export function memoryDecisionCard(memory: MemoryMetadata): DecisionCard {
@@ -161,6 +221,18 @@ export function memoryDecisionCard(memory: MemoryMetadata): DecisionCard {
       `Provenance: ${memory.provenance}.`,
     ],
     record: `memory ${memory.id} · revision ${memory.version}`,
+    workItem: {
+      id: `wi-memory-${memory.id}`,
+      outcome: `Decide whether ANANSI may remember: ${memory.title}`,
+      workflow: 'memory',
+      blast: 'low',
+      permissions: ['propose only; confirmation in Memory with consent'],
+      budget: { limit: 0, spent: 0, unit: 'EUR paid inference' },
+      status: 'awaiting-decision',
+      claims: [{ text: 'Record is proposed with provenance', evidenceIds: ['ev-prov'] }],
+      evidence: [{ id: 'ev-prov', label: 'Provenance', ref: memory.provenance || 'missing' }],
+      provenance: memory.provenance,
+    },
   };
 }
 

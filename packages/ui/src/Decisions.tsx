@@ -8,6 +8,7 @@ import {
   type DecisionChoice,
   type DecisionDetailLevel,
 } from './decisions';
+import { verifyWorkItem } from './work-items';
 
 // Decisions Slice 1 (UNVERIFIED — see unverified/decisions-slice1/README.md).
 // Calm one-card queue. Demo decisions are local in-tab state only; wired
@@ -20,6 +21,7 @@ interface LogEntry {
   cardId: string;
   problem: string;
   choiceLabel: string;
+  secondsOnCard: number;
 }
 
 export function DecisionsView({
@@ -39,6 +41,7 @@ export function DecisionsView({
   const [log, setLog] = useState<LogEntry[]>([]);
   const [confirming, setConfirming] = useState<DecisionChoice | null>(null);
   const [armed, setArmed] = useState(false);
+  const [shownAt, setShownAt] = useState(() => Date.now());
 
   useEffect(() => setQueue(cards), [cards]);
   useEffect(() => onCountChange?.(queue.length), [queue.length, onCountChange]);
@@ -50,6 +53,8 @@ export function DecisionsView({
   }, [confirming]);
 
   const card = queue[0];
+  const verdict = card?.workItem ? verifyWorkItem(card.workItem) : null;
+  useEffect(() => setShownAt(Date.now()), [card?.id]);
 
   function decide(choice: DecisionChoice) {
     if (!card) return;
@@ -57,7 +62,7 @@ export function DecisionsView({
       onNavigate(choice.deepLink);
       return;
     }
-    setLog((entries) => [...entries, { cardId: card.id, problem: card.problem, choiceLabel: choice.label }]);
+    setLog((entries) => [...entries, { cardId: card.id, problem: card.problem, choiceLabel: choice.label, secondsOnCard: Math.round((Date.now() - shownAt) / 1000) }]);
     setQueue((rest) => rest.slice(1));
     setConfirming(null);
   }
@@ -118,6 +123,12 @@ export function DecisionsView({
             {card.source === 'demo' && <span className="badge">Demo</span>}
           </p>
           <h2 id="decisions-title">{card.problem}</h2>
+          {verdict && (
+            <p className={verdict.status === 'pass' ? 'notice' : 'error'} role="status">
+              {verdict.status === 'pass' ? '✓ ' : '⚠ '}
+              {verdict.plain}
+            </p>
+          )}
           <p>{card.context}</p>
 
           {confirming ? (
@@ -160,6 +171,15 @@ export function DecisionsView({
 
           <details className="decisions-details" open={level !== 'simple'}>
             <summary>See the details behind this</summary>
+            {verdict && level !== 'simple' && (
+              <ul aria-label="Verifier checks">
+                {verdict.checks.map((check) => (
+                  <li key={check.id}>
+                    {check.pass ? '✓' : '⚠'} {check.label} — {check.detail}
+                  </li>
+                ))}
+              </ul>
+            )}
             <ul>
               {card.details.map((detail) => (
                 <li key={detail}>{detail}</li>
@@ -187,7 +207,7 @@ export function DecisionsView({
           <ul>
             {log.map((entry, index) => (
               <li key={`${entry.cardId}-${index}`}>
-                {entry.problem} — <strong>{entry.choiceLabel}</strong>
+                {entry.problem} — <strong>{entry.choiceLabel}</strong> ({entry.secondsOnCard}s on card)
               </li>
             ))}
           </ul>
