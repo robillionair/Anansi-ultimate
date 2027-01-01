@@ -288,6 +288,28 @@ fn spec_start(f: &Fixture, version: u32) -> Value {
         .unwrap()
 }
 
+#[test]
+fn review_edited_spec_requires_renewed_approval_before_dispatch() {
+    let fake = start_fake();
+    let f = fixture(&fake);
+    let (spec_id, saved) = run_spec_to_saved(&f);
+    let mut edited: Value = serde_json::from_str(saved["body"].as_str().unwrap()).unwrap();
+    edited["spec"]["purpose"] = json!("An edited purpose that has not been approved.");
+    f.core.artifacts_command("revise", json!({
+        "contractVersion": 1, "workspaceId": f.ws,
+        "artifactId": spec_id, "expectedVersion": 1,
+        "title": "Unapproved edited specification", "body": edited.to_string(),
+        "sourceReferences": [format!("artifact://{}@v1", f.idea_artifact)]
+    })).unwrap();
+    fake.last_body.lock().unwrap().clear();
+    let result = f.core.ai_command("forge-build-start", json!({
+        "contractVersion": 1, "workspaceId": f.ws, "projectId": f.project,
+        "specArtifactId": spec_id, "specVersion": 2, "zeroCostLock": true
+    }));
+    assert!(result.is_err(), "editing must invalidate approval; source generation accepted the unapproved version");
+    assert!(fake.last_body.lock().unwrap().is_empty(), "an unapproved specification must cause zero provider traffic");
+}
+
 fn run_spec_to_saved(f: &Fixture) -> (String, Value) {
     let started = spec_start(f, 1);
     let run_id = started["runId"].as_str().unwrap().to_string();
