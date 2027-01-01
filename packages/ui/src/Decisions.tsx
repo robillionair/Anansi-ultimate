@@ -9,6 +9,7 @@ import {
   type DecisionDetailLevel,
 } from './decisions';
 import { verifyWorkItem } from './work-items';
+import { inspectPacket, previewPacket, verifyProposal } from './cloud-packet';
 
 // Decisions Slice 1 (UNVERIFIED — see unverified/decisions-slice1/README.md).
 // Calm one-card queue. Demo decisions are local in-tab state only; wired
@@ -54,6 +55,10 @@ export function DecisionsView({
 
   const card = queue[0];
   const verdict = card?.workItem ? verifyWorkItem(card.workItem) : null;
+  const packetVerdict = card?.packet ? inspectPacket(card.packet) : null;
+  const packetPreview = card?.packet ? previewPacket(card.packet) : null;
+  const proposalVerdict =
+    card?.proposal && card?.packet ? verifyProposal(card.proposal, card.packet) : null;
   useEffect(() => setShownAt(Date.now()), [card?.id]);
 
   function decide(choice: DecisionChoice) {
@@ -126,10 +131,64 @@ export function DecisionsView({
           {verdict && (
             <p className={verdict.status === 'pass' ? 'notice' : 'error'} role="status">
               {verdict.status === 'pass' ? '✓ ' : '⚠ '}
-              {verdict.plain}
+              {proposalVerdict ? proposalVerdict.plain : verdict.plain}
             </p>
           )}
           <p>{card.context}</p>
+          {card.packet && packetVerdict && packetPreview && !card.proposal && (
+            <div className="decisions-packet" aria-label="Packet preview">
+              <p
+                className={packetVerdict.status === 'clear' ? 'notice' : 'error'}
+                role="status"
+              >
+                {packetVerdict.status === 'clear' ? '✓ ' : '⚠ '}
+                {packetVerdict.plain}
+              </p>
+              <dl>
+                <div>
+                  <dt>Would go to</dt>
+                  <dd>{packetPreview.destination}</dd>
+                </div>
+                <div>
+                  <dt>Why</dt>
+                  <dd>{packetPreview.purpose}</dd>
+                </div>
+                <div>
+                  <dt>Expires</dt>
+                  <dd>{packetPreview.expiresAt}</dd>
+                </div>
+              </dl>
+              <h3>What would leave</h3>
+              <ul>
+                {packetPreview.leaves.map((item) => (
+                  <li key={item.id}>
+                    {item.label}
+                    {level !== 'simple' && <> — {item.redactedContent}</>}
+                  </li>
+                ))}
+              </ul>
+              <h3>What stays on this computer</h3>
+              <ul>
+                {packetPreview.stays.map((item) => (
+                  <li key={item.id}>
+                    {item.label} ({item.reason})
+                  </li>
+                ))}
+              </ul>
+              {level !== 'simple' && packetVerdict.findings.length > 0 && (
+                <ul aria-label="Packet checker findings">
+                  {packetVerdict.findings.map((finding) => (
+                    <li key={finding.id}>
+                      ⚠ {finding.label} — {finding.detail}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {card.packet.synthetic && (
+                <p className="help">Synthetic demo packet — no real cloud, nothing is sent.</p>
+              )}
+            </div>
+          )}
 
           {confirming ? (
             <div className="decisions-confirm" role="alertdialog" aria-label="Just to be sure">
@@ -153,6 +212,7 @@ export function DecisionsView({
                 <button
                   key={choice.id}
                   type="button"
+                  disabled={Boolean(choice.disabledReason)}
                   className={choice.suggested ? 'decisions-choice suggested' : 'decisions-choice secondary'}
                   onClick={() => choose(choice)}
                 >
@@ -161,6 +221,9 @@ export function DecisionsView({
                     {choice.suggested && <span className="badge ready">Team suggestion</span>}
                   </span>
                   <span className="decisions-choice-then">Then: {choice.then}</span>
+                  {choice.disabledReason && (
+                    <span className="decisions-choice-then">⚠ {choice.disabledReason}</span>
+                  )}
                 </button>
               ))}
               <button type="button" className="text-button" onClick={decideLater}>
@@ -173,7 +236,7 @@ export function DecisionsView({
             <summary>See the details behind this</summary>
             {verdict && level !== 'simple' && (
               <ul aria-label="Verifier checks">
-                {verdict.checks.map((check) => (
+                {(proposalVerdict ? proposalVerdict.checks : verdict.checks).map((check) => (
                   <li key={check.id}>
                     {check.pass ? '✓' : '⚠'} {check.label} — {check.detail}
                   </li>

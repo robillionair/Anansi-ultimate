@@ -38,3 +38,9 @@ header{flex-wrap:wrap}
 .decisions-upcoming{margin-top:24px;border-top:1px solid #e8e5ec;padding-top:14px}
 .decisions-upcoming ul{color:#65616d;line-height:1.7}
 .decisions-log{margin-top:24px}
+
+/* Decisions Slice 3 (UNVERIFIED) — packet preview, real tokens, no LARP styling. */
+.decisions-packet{margin-top:20px;border:1px solid #d8d4df;border-radius:12px;padding:18px;background:#fbfaf6}
+.decisions-packet h3{font-size:14px;margin:18px 0 6px}
+.decisions-packet ul{margin:6px 0;padding-left:22px;color:#514b5c;line-height:1.7}
+.decisions-choice:disabled{opacity:.55;cursor:not-allowed}

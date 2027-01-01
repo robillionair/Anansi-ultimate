@@ -1,6 +1,7 @@
 import type { MemoryMetadata } from '@anansi/contracts';
 import type { View } from './Navigation';
 import type { WorkItem } from './work-items';
+import { DEMO_PACKET_BLOCKED, DEMO_PACKET_CLEAN, DEMO_PROPOSAL, type CloudPacket, type CloudProposal } from './cloud-packet';
 
 // Slice 1 decision cards. See unverified/decisions-slice1/README.md (UNVERIFIED).
 // Demo cards are derived from real past deliveries and labelled in the UI.
@@ -18,6 +19,8 @@ export interface DecisionChoice {
   suggested?: boolean;
   /** When set, choosing navigates to the existing full-friction surface. */
   deepLink?: View;
+  /** When set, the choice is disabled and this reason is shown (Slice 3). */
+  disabledReason?: string;
 }
 
 export interface DecisionCard {
@@ -31,6 +34,10 @@ export interface DecisionCard {
   record: string;
   /** Slice 2: delegated-work object checked by the independent verifier. */
   workItem?: WorkItem;
+  /** Slice 3: inspectable cloud task packet (synthetic in this slice). */
+  packet?: CloudPacket;
+  /** Slice 3: proposal-only cloud return, verified locally. */
+  proposal?: CloudProposal;
 }
 
 const slice1WorkItem: WorkItem = {
@@ -191,6 +198,87 @@ export const DEMO_DECISIONS: DecisionCard[] = [
     details: ['Injected error for demonstration; not live pending work.'],
     record: 'demo · injected-error verifier demonstration',
     workItem: injectedErrorWorkItem,
+  },
+
+  {
+    id: 'demo-cloud-packet',
+    source: 'demo',
+    problem: 'Before anything leaves this computer, check the packet',
+    context:
+      'A cloud model could help summarise the release notes, but it only ever receives a scoped packet you approve here. This demo packet is synthetic — approving it sends nothing anywhere.',
+    blast: 'high',
+    choices: [
+      {
+        id: 'approve-packet',
+        label: 'Approve this packet (demo — nothing is sent)',
+        then: 'In the real flow only the listed items would leave, to the named destination, for the stated purpose, before the expiry. The answer would return as a proposal.',
+        suggested: true,
+      },
+      {
+        id: 'keep-local',
+        label: 'Keep everything on this computer',
+        then: 'Nothing leaves. The task waits or is done locally instead.',
+      },
+    ],
+    details: ['Synthetic provider and fixture; no cloud call, no credential, no paid inference.'],
+    record: 'demo · synthetic cloud packet, Slice 3',
+    packet: DEMO_PACKET_CLEAN,
+  },
+  {
+    id: 'demo-cloud-packet-blocked',
+    source: 'demo',
+    problem: 'Demo: a packet that must not be sent',
+    context:
+      'This synthetic packet deliberately contains a fake API key someone pasted by mistake. The local checker blocked it before anything could leave, and the approve choice is disabled.',
+    blast: 'high',
+    choices: [
+      {
+        id: 'approve-packet',
+        label: 'Approve this packet',
+        then: 'This must never happen while the checker blocks the packet.',
+        disabledReason: 'Blocked by the local checker — a secret was found. Remove it and rebuild the packet.',
+      },
+      {
+        id: 'rebuild-packet',
+        label: 'Remove the secret and rebuild the packet',
+        then: 'A fresh packet is checked again from scratch; nothing leaves until it is clear and you approve it.',
+        suggested: true,
+      },
+      {
+        id: 'cancel-packet',
+        label: 'Cancel — send nothing',
+        then: 'Nothing leaves this computer.',
+      },
+    ],
+    details: ['Injected fake secret for demonstration; not live pending work, not a real credential.'],
+    record: 'demo · blocked synthetic packet, Slice 3',
+    packet: DEMO_PACKET_BLOCKED,
+  },
+  {
+    id: 'demo-cloud-proposal',
+    source: 'demo',
+    problem: 'A cloud answer came back as a proposal',
+    context:
+      'The synthetic provider answered the demo packet. Its answer executed nothing: it returned as a proposal, was checked locally, and waits for your decision.',
+    blast: 'low',
+    choices: [
+      {
+        id: 'accept-proposal',
+        label: 'Use the suggested headline',
+        then: 'Only now, by your decision, would the proposal be applied locally.',
+        suggested: true,
+      },
+      {
+        id: 'reject-proposal',
+        label: 'Ignore the suggestion',
+        then: 'Nothing changes. The proposal is discarded.',
+      },
+    ],
+    details: [DEMO_PROPOSAL.summary, 'Synthetic proposal; verified locally against its packet.'],
+    record: 'demo · synthetic proposal return, Slice 3',
+    workItem: DEMO_PROPOSAL.workItem,
+    proposal: DEMO_PROPOSAL,
+    packet: DEMO_PACKET_CLEAN,
   },
 ];
 
