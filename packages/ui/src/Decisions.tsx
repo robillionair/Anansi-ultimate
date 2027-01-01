@@ -9,6 +9,7 @@ import {
   type DecisionDetailLevel,
 } from './decisions';
 import { verifyWorkItem } from './work-items';
+import { explainVerdict } from './mini-gatekeeper';
 import { inspectPacket, previewPacket, verifyProposal } from './cloud-packet';
 import {
   DEFAULT_POLICIES,
@@ -180,7 +181,7 @@ export function DecisionsView({
           {verdict && (
             <p className={verdict.status === 'pass' ? 'notice' : 'error'} role="status">
               {verdict.status === 'pass' ? '✓ ' : '⚠ '}
-              {proposalVerdict ? proposalVerdict.plain : verdict.plain}
+              {explainVerdict(proposalVerdict ? {status: proposalVerdict.status==='pass'?'pass':'amber', plain: proposalVerdict.plain} : verdict)}
             </p>
           )}
           <p>{card.context}</p>

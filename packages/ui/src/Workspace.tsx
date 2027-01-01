@@ -19,6 +19,7 @@ import { IntentChoice, Onboarding, intents } from './Onboarding';
 import { Settings } from './Settings';
 import { Vault } from './Vault';
 import { LocalModels } from './LocalModels';
+import { MiniSetup } from './MiniSetup.tsx';
 import { AskAnansi } from './AskAnansi';
 import { Dashboard } from './Dashboard.tsx';
 import { LarpToggle } from './larp-mode/LarpToggle.tsx';
@@ -79,7 +80,7 @@ export function Workspace({client,native,connection,connected,busy:connecting}:{
        view==='create'&&workspace&&ready?<Create key={workspace.workspace.id} client={client} workspaceId={workspace.workspace.id} onNavigate={navigate} onOpenProject={openProjectFocus}/>:
        view==='ask'&&workspace&&ready?<AskAnansi key={workspace.workspace.id} client={client} workspaceId={workspace.workspace.id}/>:
        view==='dashboard'&&workspace&&ready?<Dashboard key={workspace.workspace.id} client={client} workspace={workspace} onNavigate={navigate} onOpenProject={openProjectFocus} onManageWorkspace={()=>navigate('workspace')}/>:
-       view==='models'&&client?<LocalModels key="models" client={client}/>:
+       view==='models'&&client?<><MiniSetup/><LocalModels key="models" client={client}/></>:
        view==='providers'&&workspace&&ready?<Providers key={workspace.workspace.id} client={client} workspaceId={workspace.workspace.id}/>:
        view==='mcp'&&workspace&&ready?<Mcp key={workspace.workspace.id} client={client} workspaceId={workspace.workspace.id}/>:
        view==='backups'&&workspace&&ready?<Backups key={workspace.workspace.id} client={client} workspaceId={workspace.workspace.id}/>:view==='jobs'&&workspace&&ready?<Jobs key={workspace.workspace.id} client={client} workspaceId={workspace.workspace.id} native={native}/>:view==='notes'&&workspace&&ready?<Notes key={workspace.workspace.id} client={client} workspaceId={workspace.workspace.id}/>:
