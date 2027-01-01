@@ -10,6 +10,21 @@ import {
 } from './decisions';
 import { verifyWorkItem } from './work-items';
 import { inspectPacket, previewPacket, verifyProposal } from './cloud-packet';
+import {
+  DEFAULT_POLICIES,
+  DEMO_AUDIT_POOL,
+  DEMO_AUDIT_RATE,
+  DEMO_AUDIT_SEED,
+  DEMO_HEALTH_RECORDS,
+  MODE_DESCRIPTIONS,
+  MODE_LABELS,
+  aggregateHealth,
+  auditSample,
+  batchApprove,
+  routeWork,
+  type PolicyMode,
+  type WorkTypePolicy,
+} from './policies';
 
 // Decisions Slice 1 (UNVERIFIED — see unverified/decisions-slice1/README.md).
 // Calm one-card queue. Demo decisions are local in-tab state only; wired
@@ -43,6 +58,8 @@ export function DecisionsView({
   const [confirming, setConfirming] = useState<DecisionChoice | null>(null);
   const [armed, setArmed] = useState(false);
   const [shownAt, setShownAt] = useState(() => Date.now());
+  const [policies, setPolicies] = useState<WorkTypePolicy[]>(DEFAULT_POLICIES);
+  const [batchMessage, setBatchMessage] = useState('');
 
   useEffect(() => setQueue(cards), [cards]);
   useEffect(() => onCountChange?.(queue.length), [queue.length, onCountChange]);
@@ -91,6 +108,38 @@ export function DecisionsView({
     const original = cards.find((c) => c.id === last.cardId);
     setLog((entries) => entries.slice(0, -1));
     if (original) setQueue((rest) => [original, ...rest]);
+  }
+
+  const batch = batchApprove(
+    queue.map((queued) => ({
+      id: queued.id,
+      blast: queued.blast,
+      verdict: queued.choices.some((choice) => choice.deepLink)
+        ? ('none' as const)
+        : queued.workItem
+          ? verifyWorkItem(queued.workItem).status
+          : ('none' as const),
+    })),
+  );
+  const health = aggregateHealth(DEMO_HEALTH_RECORDS);
+  const sample = auditSample(DEMO_AUDIT_POOL, DEMO_AUDIT_RATE, DEMO_AUDIT_SEED);
+
+  function approveBatch() {
+    if (batch.eligible.length === 0) return;
+    const approved = queue.filter((queued) => batch.eligible.includes(queued.id));
+    setLog((entries) => [
+      ...entries,
+      ...approved.map((queued) => ({
+        cardId: queued.id,
+        problem: queued.problem,
+        choiceLabel: 'Batch-approved (low risk)',
+        secondsOnCard: 0,
+      })),
+    ]);
+    setQueue((rest) => rest.filter((queued) => !batch.eligible.includes(queued.id)));
+    setBatchMessage(
+      `Approved ${approved.length} low-risk item(s). ${batch.blocked.length} item(s) stayed for their own decision — high blast radius is never batch-approved.`,
+    );
   }
 
   return (
@@ -263,6 +312,90 @@ export function DecisionsView({
           )}
         </section>
       )}
+
+      <section className="card decisions-policies" aria-label="Policies">
+        <h3>How ANANSI should handle work</h3>
+        <p>
+          You set the rules per kind of work. Anything high-impact still asks
+          you first, whatever the rule says. Demo policies — edits stay in
+          this tab and change nothing in the core yet.
+        </p>
+        <ul className="decisions-policy-list">
+          {policies.map((policy) => (
+            <li key={policy.workType}>
+              <label>
+                {policy.label}
+                <select
+                  aria-label={`Policy for ${policy.label}`}
+                  value={policy.mode}
+                  onChange={(event) =>
+                    setPolicies((current) =>
+                      current.map((entry) =>
+                        entry.workType === policy.workType
+                          ? { ...entry, mode: event.target.value as PolicyMode }
+                          : entry,
+                      ),
+                    )
+                  }
+                >
+                  {(Object.keys(MODE_LABELS) as PolicyMode[]).map((mode) => (
+                    <option key={mode} value={mode}>
+                      {MODE_LABELS[mode]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {level !== 'simple' && (
+                <p className="help">
+                  {MODE_DESCRIPTIONS[policy.mode]} High blast radius route:{' '}
+                  {routeWork(policy, 'high', 'pass').reason}
+                </p>
+              )}
+            </li>
+          ))}
+        </ul>
+        <div className="actions">
+          <button type="button" disabled={batch.eligible.length === 0} onClick={approveBatch}>
+            Approve all low-risk waiting ({batch.eligible.length})
+          </button>
+        </div>
+        <p className="help">
+          Batch approval is only for low-risk, checked work. {batch.blocked.length} waiting
+          item(s) cannot be batch-approved and need their own decision.
+        </p>
+        {batchMessage && (
+          <p className="notice" role="status">
+            {batchMessage}
+          </p>
+        )}
+        {level === 'simple' ? (
+          <p className="help">
+            Completed work is re-checked by random sample, so you do not have to review everything.
+          </p>
+        ) : (
+          <div className="decisions-health" aria-label="Aggregate health and audit sample">
+            <h4>Health (synthetic demo data)</h4>
+            <ul>
+              <li>
+                Decisions: {health.total} · checker passed {health.byVerdict.pass} · flagged{' '}
+                {health.byVerdict.amber}
+              </li>
+              <li>
+                By mode: autonomous {health.byMode.autonomous} · supervised{' '}
+                {health.byMode.supervised} · ask-first {health.byMode['approval-required']}
+              </li>
+              <li>
+                Decision time: average {health.averageDecisionSeconds}s · median{' '}
+                {health.medianDecisionSeconds}s
+              </li>
+              <li>
+                Audit sample (seeded, reproducible): {sample.length} of {DEMO_AUDIT_POOL.length}{' '}
+                completed demo items — {sample.join(', ')}
+              </li>
+            </ul>
+          </div>
+        )}
+      </section>
 
       {level !== 'simple' && log.length > 0 && (
         <section className="card decisions-log" aria-label="Decision log">

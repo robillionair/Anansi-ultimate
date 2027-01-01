@@ -44,3 +44,11 @@ header{flex-wrap:wrap}
 .decisions-packet h3{font-size:14px;margin:18px 0 6px}
 .decisions-packet ul{margin:6px 0;padding-left:22px;color:#514b5c;line-height:1.7}
 .decisions-choice:disabled{opacity:.55;cursor:not-allowed}
+
+/* Decisions Slice 4 (UNVERIFIED) — policy editor, real tokens, no LARP styling. */
+.decisions-policies{margin-top:24px}
+.decisions-policy-list{list-style:none;padding-left:0}
+.decisions-policy-list li{padding:12px 0;border-bottom:1px solid #e8e5ec}
+.decisions-policy-list label{display:flex;justify-content:space-between;align-items:center;gap:16px;margin:0}
+.decisions-policy-list select{width:auto;min-width:240px}
+.decisions-health ul{padding-left:22px;color:#514b5c;line-height:1.7}
