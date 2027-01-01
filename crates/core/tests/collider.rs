@@ -2387,3 +2387,130 @@ fn memory_list_skips_sealed_rows() {
         "sealed memory must be excluded"
     );
 }
+
+// Independent Windows acceptance probes. Assertions describe expected behavior;
+// failures on the delivered checkpoint are defects, not successful acceptance.
+#[test]
+fn review_project_context_rechecks_current_archival_before_dispatch() {
+    let fake = start_fake();
+    let f = fixture(&fake, "free");
+    let (source, _) = create_project(&f, "Source", "Container.");
+    let (memory, reviewed_revision, _) =
+        create_project_memory(&f, &source, "Selected", "Reviewed data.");
+    f.core.memory_command("revise", json!({
+        "contractVersion":1,"workspaceId":f.ws,"id":memory,
+        "expectedRevision":reviewed_revision,"draft":project_draft("Selected","Reviewed data.",&source),
+        "lifecycle":{"state":"archived","confirmed":true,"successorId":null}
+    })).unwrap();
+    let result = start_collide_project(
+        &f,
+        json!({"projectId":source,"items":[{"kind":"memory","memoryId":memory,"revisionId":reviewed_revision}]}),
+    );
+    if let Ok(started) = &result {
+        let run = started["runId"].as_str().unwrap();
+        let _ = poll_until(&f, run);
+    }
+    assert!(
+        result.is_err(),
+        "archived current head accepted through an older active revision; provider hits={}",
+        fake.hits.load(Ordering::SeqCst)
+    );
+    assert_eq!(fake.hits.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn review_project_context_rechecks_current_sealed_before_dispatch() {
+    let fake = start_fake();
+    let f = fixture(&fake, "free");
+    let (source, _) = create_project(&f, "Source", "Container.");
+    let (memory, reviewed_revision, _) =
+        create_project_memory(&f, &source, "Selected", "Old private canary.");
+    let revised=f.core.memory_command("revise", json!({
+        "contractVersion":1,"workspaceId":f.ws,"id":memory,
+        "expectedRevision":reviewed_revision,"draft":project_draft("Selected","New head.",&source)
+    })).unwrap();
+    // As in shipped refusal fixtures, mark canonical metadata rather than
+    // fabricate native credential/vault setup. Keep old plaintext revision intact.
+    let db = rusqlite::Connection::open(f._dir.path().join(DATABASE_NAME)).unwrap();
+    db.execute(
+        "UPDATE memory_revisions SET metadata=json_set(metadata,'$.privacy','sealed') WHERE id=?1",
+        [revised["memory"]["revisionId"].as_str().unwrap()],
+    )
+    .unwrap();
+    drop(db);
+    let result = start_collide_project(
+        &f,
+        json!({"projectId":source,"items":[{"kind":"memory","memoryId":memory,"revisionId":reviewed_revision}]}),
+    );
+    if let Ok(started) = &result {
+        let run = started["runId"].as_str().unwrap();
+        let _ = poll_until(&f, run);
+    }
+    assert!(
+        result.is_err(),
+        "current Sealed head accepted through older plaintext; provider hits={}",
+        fake.hits.load(Ordering::SeqCst)
+    );
+    assert_eq!(fake.hits.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn review_structured_project_artifact_survives_second_fresh_restore() {
+    let fake = start_fake();
+    let f = fixture(&fake, "free");
+    let (memory, revision, _) =
+        create_project_memory(&f, &f.project, "Original note", "Pinned source note.");
+    let first = start_collide_ctx(
+        &f,
+        "Trading.",
+        "Mycelium.",
+        json!([{"memoryId":memory,"revisionId":revision}]),
+    )
+    .unwrap();
+    let run = first["runId"].as_str().unwrap();
+    assert_eq!(poll_until(&f, run)["status"], "complete");
+    let first_saved = f
+        .core
+        .ai_command(
+            "collider-save",
+            json!({"contractVersion":1,"workspaceId":f.ws,"runId":run}),
+        )
+        .unwrap();
+    let first_id = first_saved["artifact"]["artifactId"].as_str().unwrap();
+    assert!(first_saved["body"].as_str().unwrap().chars().count() <= 8000);
+    let second=start_collide_project(&f,json!({"projectId":f.project,"items":[{"kind":"artifact","artifactId":first_id,"version":1}]})).unwrap();
+    let run = second["runId"].as_str().unwrap();
+    assert_eq!(poll_until(&f, run)["status"], "complete");
+    f.core
+        .ai_command(
+            "collider-save",
+            json!({"contractVersion":1,"workspaceId":f.ws,"runId":run}),
+        )
+        .unwrap();
+    let store = Storage::new(f._dir.path().to_path_buf()).unwrap();
+    let bytes = backup_bytes(f._dir.path(), &store, &f.ws);
+    let fresh_dir = tempfile::tempdir().unwrap();
+    let fresh = Core::with_storage_root(fresh_dir.path().to_path_buf());
+    let restored = try_upload_restore(&fresh, &bytes, "First restore").unwrap();
+    let ws = restored["workspaces"][0]["id"].as_str().unwrap();
+    let catalog = rusqlite::Connection::open(fresh_dir.path().join(DATABASE_NAME)).unwrap();
+    let raw: String = catalog.query_row("SELECT body FROM artifact_versions WHERE workspace_id=?1 AND json_extract(body,'$.projectContext') IS NOT NULL", [ws], |r| r.get(0)).unwrap();
+    let outer: Value = serde_json::from_str(&raw).unwrap();
+    let pinned = &outer["projectContext"]["items"][0];
+    let actual = read_version(&fresh, ws, pinned["artifactId"].as_str().unwrap(), 1);
+    println!(
+        "restored selected artifact snapshot matches target body={}, hash={}",
+        pinned["content"] == actual["body"],
+        pinned["contentHash"] == actual["artifact"]["contentHash"]
+    );
+    drop(catalog);
+    let store = Storage::new(fresh_dir.path().to_path_buf()).unwrap();
+    let restored_bytes = backup_bytes(fresh_dir.path(), &store, ws);
+    let second_dir = tempfile::tempdir().unwrap();
+    let second_core = Core::with_storage_root(second_dir.path().to_path_buf());
+    let twice = try_upload_restore(&second_core, &restored_bytes, "Second restore");
+    assert!(
+        twice.is_ok(),
+        "supported artifact snapshot lost restored referential/hash consistency: {twice:?}"
+    );
+}
